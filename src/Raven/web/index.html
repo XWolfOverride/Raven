@@ -53,6 +53,21 @@
         <input id="sMin" type="number" min="0" step="50"></label>
       <label><span data-i18n="avatarPath"></span>
         <input id="sAvatar" placeholder="C:\avatares\mi-avatar.vrm" autocomplete="off"></label>
+      <fieldset id="behavior">
+        <legend data-i18n="behavior"></legend>
+        <label><span data-i18n="preset"></span> <select id="bPreset"></select></label>
+        <div id="bSliders"></div>
+        <label><span data-i18n="notes"></span> <textarea id="bNotes" rows="2" autocomplete="off"></textarea></label>
+        <label><span data-i18n="activity"></span>
+          <select id="bActivity"><option value="chatting" data-i18n="actChat"></option><option value="serious" data-i18n="actSerious"></option><option value="joking" data-i18n="actJoke"></option></select></label>
+        <label class="check"><input id="bGaze" type="checkbox"> <span data-i18n="gaze"></span></label>
+        <label class="check"><input id="bThoughts" type="checkbox"> <span data-i18n="thoughts"></span></label>
+        <div class="row"><label><span data-i18n="minSec"></span> <input id="bMin" type="number" min="1" step="5"></label>
+          <label><span data-i18n="maxSec"></span> <input id="bMax" type="number" min="1" step="5"></label>
+          <button type="button" id="bNow" data-i18n="thinkNow"></button></div>
+        <p id="bPaid" class="hint" hidden data-i18n="paidWarn"></p>
+        <pre id="bLog" class="hint"></pre>
+      </fieldset>
       <p id="sMsg" class="hint"></p>
       <menu>
         <button type="button" id="sCancel" data-i18n="cancel"></button>

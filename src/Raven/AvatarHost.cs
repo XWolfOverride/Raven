@@ -35,6 +35,9 @@ internal sealed class AvatarHost : IDisposable
         return State();
     }
 
+    internal AvatarWindow? Window => _window;
+    internal Action? BubbleClicked { get; set; }
+
     public void Speaking(bool on)
     {
         if (_window is { } w) w.Speaking = on;
@@ -68,6 +71,7 @@ internal sealed class AvatarHost : IDisposable
         {
             if (_app.MainWindow is { IsClosed: false } m) { m.Restore(); m.Show(); m.Focus(); }
         });
+        win.BubbleClicked += () => BubbleClicked?.Invoke();
         win.Closed += () => _app.Invoke(() => _app.Emit("raven.avatar", State()));
         _window = win;
         win.Show();

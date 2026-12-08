@@ -1,0 +1,177 @@
+// La ventana del avatar solo existe en Windows (se obtiene tras OperatingSystem.IsWindows()).
+#pragma warning disable CA1416
+using System.Globalization;
+using Como.Settings;
+using Raven.Ai;
+using Raven.Behavior;
+using WolfGlue;
+
+namespace Raven.App;
+
+/// <summary>
+/// La vida interior del avatar: personalidad y ánimo, pensamientos a su ritmo cuando no pasa nada (el tiempo cuenta desde
+/// que termina cada pensamiento), emoción en la cara, bocadillos de cómic y, si se pica, entrar en la ventana de chat.
+/// </summary>
+internal sealed class AvatarBrain : IDisposable
+{
+    private const string K = "raven.beh.";
+    private readonly GlueApp _app;
+    private readonly ChatHost _chat;
+    private readonly AvatarHost _avatar;
+    private readonly SettingsStore _store;
+    private readonly Mood _mood = new();
+    private readonly ThoughtScheduler _sched = new();
+    private readonly ThoughtLog _log = new();
+    private readonly CancellationTokenSource _stop = new();
+    private DateTimeOffset _emotionUntil;
+    private (string Text, double Urge, DateTimeOffset At)? _pending;   // bocadillo en pantalla sin contestar
+    private volatile bool _thinkNow;
+
+    public AvatarBrain(GlueApp app, ChatHost chat, AvatarHost avatar)
+    {
+        _app = app; _chat = chat; _avatar = avatar; _store = chat.Store;
+        _chat.UserSpoke = () => _mood.UserSpoke(Personality);
+        ApplySchedule();
+        _ = Task.Run(LoopAsync);
+    }
+
+    // ------------------------------------------------------------------ ajustes
+
+    public Personality Personality
+    {
+        get
+        {
+            var b = Personality.Balanced;
+            double D(string k, double def) => double.TryParse(_store.Get(K + k), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : def;
+            return new Personality(_store.Get(K + "name") ?? b.Name, D("playful", b.Playful), D("serious", b.Serious), D("temper", b.Temper),
+                D("talkative", b.Talkative), D("mischief", b.Mischief), D("kindness", b.Kindness), _store.Get(K + "notes") ?? "").Clamp();
+        }
+    }
+
+    private string Activity => _store.Get(K + "activity") is "serious" or "joking" ? _store.Get(K + "activity")! : "chatting";
+    private bool ThoughtsOn => _store.Get(K + "thoughts") == "1";
+    private int Secs(string key, int def) => int.TryParse(_store.Get(K + key), out var n) && n >= 0 ? n : def;
+
+    private void ApplySchedule()
+    {
+        _sched.Min = TimeSpan.FromSeconds(Secs("min", 60));
+        _sched.Max = TimeSpan.FromSeconds(Math.Max(Secs("min", 60), Secs("max", 180)));
+        _sched.Enabled = ThoughtsOn;
+    }
+
+    public BehaviorDto Get() => new(ThoughtsOn, Secs("min", 60), Math.Max(Secs("min", 60), Secs("max", 180)), Personality.Name,
+        Personality.Playful, Personality.Serious, Personality.Temper, Personality.Talkative, Personality.Mischief, Personality.Kindness,
+        Personality.Notes, Activity, _store.Get(K + "gaze") != "off", _chat.ConnectorIsPaid,
+        [.. _log.Recent(8).Select(t => $"{t.At.LocalDateTime:HH:mm:ss} [{t.Emotion.ToString().ToLowerInvariant()}] {t.Text}{(t.Say is null ? "" : "  — «" + t.Say + "»")}")],
+        [.. Personality.Presets.Select(p => new PresetDto(p.Name, p.Playful, p.Serious, p.Temper, p.Talkative, p.Mischief, p.Kindness))]);
+
+    public void Save(BehaviorDto d)
+    {
+        string F(double v) => Math.Clamp(v, 0, 1).ToString("0.00", CultureInfo.InvariantCulture);
+        _store.Set(K + "thoughts", d.Thoughts ? "1" : "0");
+        _store.Set(K + "min", Math.Max(1, d.MinSeconds).ToString());
+        _store.Set(K + "max", Math.Max(d.MinSeconds, d.MaxSeconds).ToString());
+        _store.Set(K + "name", string.IsNullOrWhiteSpace(d.Preset) ? "Personalizada" : d.Preset.Trim());
+        _store.Set(K + "playful", F(d.Playful)); _store.Set(K + "serious", F(d.Serious)); _store.Set(K + "temper", F(d.Temper));
+        _store.Set(K + "talkative", F(d.Talkative)); _store.Set(K + "mischief", F(d.Mischief)); _store.Set(K + "kindness", F(d.Kindness));
+        if (string.IsNullOrWhiteSpace(d.Notes)) _store.Remove(K + "notes"); else _store.Set(K + "notes", d.Notes.Trim());
+        _store.Set(K + "activity", d.Activity is "serious" or "joking" ? d.Activity : "chatting");
+        _store.Set(K + "gaze", d.FollowCursor ? "cursor" : "off");
+        ApplySchedule();
+        if (_avatar.Window is { } w) w.FollowCursor = d.FollowCursor;
+    }
+
+    public void ThinkNow() => _thinkNow = true;
+
+    // ------------------------------------------------------------------ bucle
+
+    private async Task LoopAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+            {
+                var w = _avatar.Window;
+                if (w is not { IsOpen: true }) { _pending = null; continue; }
+                w.FollowCursor = _store.Get(K + "gaze") != "off";
+                var p = Personality;
+                _mood.Tick(0.5, p);
+                var now = DateTimeOffset.Now;
+                if (now >= _emotionUntil) w.SetEmotion(_mood.Current(p).ToString().ToLowerInvariant());
+                CheckIgnoredBubble(w, now);
+
+                bool force = _thinkNow;
+                if (!force && (!_sched.ShouldStart(now) || _chat.Busy || w.BubbleVisible)) continue;
+                _thinkNow = false;
+                if (_chat.Busy) continue;
+                _sched.Begin();
+                try { await ThinkAsync(w, p); }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // un pensamiento fallido no rompe el bucle; queda anotado para verlo en los ajustes
+                    _log.Add(new Thought(DateTimeOffset.Now, "(error: " + e.Message + ")", Emotion.Neutral, null, null, false, 0));
+                    _emotionUntil = default;
+                }
+                finally { _sched.End(DateTimeOffset.Now); }       // el plazo cuenta desde que termina
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ThinkAsync(Avatar.AvatarWindow w, Personality p)
+    {
+        w.SetEmotion("thinking");
+        _emotionUntil = DateTimeOffset.Now.AddSeconds(30);
+        var input = new ThoughtInput(p, _mood, ActivityText(), _chat.Excerpt(), _log.Recent(5), "", [], DateTimeOffset.Now);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        cts.CancelAfter(TimeSpan.FromMinutes(2));
+        var t = await ThoughtEngine.RunAsync(_chat.CreateClient(), input, 2, cts.Token);
+        if (t is null) { _emotionUntil = default; return; }
+
+        _log.Add(t);
+        _mood.Nudge(t.Emotion);
+        w.SetEmotion(t.Emotion.ToString().ToLowerInvariant());
+        _emotionUntil = DateTimeOffset.Now.AddSeconds(8 + 8 * t.Urge);
+        if (t.Remember) _app.Invoke(() => _chat.AddAvatarLine(t.Text, "avatar-thoughts"));
+        _app.Emit("raven.behavior", Get());
+
+        // dice en voz alta solo si le apetece: depende de las ganas de este pensamiento y de lo habladora que sea
+        double threshold = 0.75 - 0.5 * p.Talkative + 0.2 * p.Serious;
+        if (t.Say is { } say && t.Urge >= threshold && !w.BubbleVisible)
+        {
+            _pending = (say, t.Urge, DateTimeOffset.Now);
+            w.Say(say, 9000 + say.Length * 40);
+        }
+    }
+
+    private string ActivityText() => Activity switch
+    {
+        "serious" => "working seriously on something with her; keep distractions to a minimum",
+        "joking" => "joking around and relaxing together",
+        _ => "just chatting",
+    };
+
+    /// <summary>Un bocadillo que se apaga sin que nadie lo toque: si ella está picada o aburrida y tenía ganas, entra en el chat.</summary>
+    private void CheckIgnoredBubble(Avatar.AvatarWindow w, DateTimeOffset now)
+    {
+        if (_pending is not { } pend || w.BubbleVisible || now - pend.At < TimeSpan.FromSeconds(2)) return;
+        _pending = null;
+        if ((_mood.Irritation > 0.3 || _mood.Boredom > 0.7) && pend.Urge >= 0.6) EnterChat(pend.Text);
+    }
+
+    public void BubbleClicked()
+    {
+        if (_pending is { } pend) { _pending = null; EnterChat(pend.Text); }
+        else _app.Invoke(ShowChat);
+    }
+
+    private void EnterChat(string line) => _app.Invoke(() => { _chat.AddAvatarLine(line, "avatar"); ShowChat(); });
+
+    private void ShowChat()
+    {
+        if (_app.MainWindow is { IsClosed: false } m) { m.Restore(); m.Show(); m.Focus(); }
+    }
+
+    public void Dispose() => _stop.Cancel();
+}

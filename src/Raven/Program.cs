@@ -22,7 +22,9 @@ internal static class Program
         var host = new ChatHost(app);
         using var avatar = new AvatarHost(app, host.Store);
         host.SpeakingChanged = avatar.Speaking;
-        app.Bridge.Register(new RavenService(host, avatar));
+        using var brain = new AvatarBrain(app, host, avatar);
+        avatar.BubbleClicked = brain.BubbleClicked;
+        app.Bridge.Register(new RavenService(host, avatar, brain));
 #if DEBUG
         // Tipos TypeScript de glue.services para el editor (solo al depurar, desde la carpeta del proyecto)
         if (Directory.Exists("web")) GlueServicesTypeScript.Write("web/glue-services.d.ts");

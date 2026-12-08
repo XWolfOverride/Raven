@@ -33,6 +33,45 @@ internal sealed class ChatHost
 
     public bool Busy { get; private set; }
 
+    /// <summary>El usuario acaba de enviar un mensaje (el ánimo del avatar lo nota).</summary>
+    internal Action? UserSpoke { get; set; }
+
+    private readonly object _ctxLock = new();
+
+    internal IChatClient CreateClient() => ChatClients.For(Connector, _store);
+
+    /// <summary>true si el conector no es local: pensar gasta tokens de pago.</summary>
+    internal bool ConnectorIsPaid
+    {
+        get
+        {
+            var url = KeyOf(Connector, "base-url");
+            return !(url.Contains("localhost", StringComparison.OrdinalIgnoreCase) || url.Contains("127.0.0.1", StringComparison.Ordinal)
+                || url.Contains("://10.", StringComparison.Ordinal) || url.Contains("://192.168.", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>Los últimos mensajes, recortados, para que el avatar piense sobre lo que se habla.</summary>
+    internal string Excerpt(int last = 6)
+    {
+        lock (_ctxLock)
+            return string.Join("\n", _context.Active.TakeLast(last).Select(s =>
+                (s.Role == SectionRole.User ? "User: " : s.Role == SectionRole.Summary ? "Summary: " : "Assistant: ")
+                + (s.Text.Length > 300 ? s.Text[..300] + "…" : s.Text)));
+    }
+
+    /// <summary>Una frase del avatar (o un pensamiento que quiere conservar) entra en el contexto como sección propia.</summary>
+    internal void AddAvatarLine(string text, string topic)
+    {
+        lock (_ctxLock)
+        {
+            // una conversación no puede empezar por la IA: sin turno de usuario previo, va como resumen
+            bool hasUser = _context.Active.Any(s => s.Role == SectionRole.User);
+            _context.Add(hasUser ? SectionRole.Assistant : SectionRole.Summary, text, topic);
+        }
+        PushState();
+    }
+
     // ------------------------------------------------------------------ ajustes
 
     private IAiConnector Connector =>
@@ -106,6 +145,7 @@ internal sealed class ChatHost
         if (Busy) throw new GlueException("Busy", "Ya hay una respuesta en curso.");
 
         Busy = true;
+        UserSpoke?.Invoke();
         _phase = "thinking";
         _cts = new CancellationTokenSource();
         try

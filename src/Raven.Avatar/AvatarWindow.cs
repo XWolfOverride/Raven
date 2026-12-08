@@ -44,6 +44,25 @@ public sealed unsafe class AvatarWindow : IDisposable
 
     public void SetExpression(string name, float weight) => _animator.SetExpression(name, weight);
 
+    /// <summary>Emoción por nombre (neutral, happy, playful, smug, surprised, thinking, bored, sad, annoyed, angry).</summary>
+    public void SetEmotion(string name) => _animator.SetEmotion(name);
+
+    /// <summary>Si la mirada sigue al cursor (por defecto sí).</summary>
+    public bool FollowCursor { get; set; } = true;
+
+    private readonly SpeechBubble _bubble = new();
+    private (string Text, int Ttl)? _say;
+    private readonly object _sayLock = new();
+
+    /// <summary>El usuario hizo clic en el bocadillo.</summary>
+    public event Action? BubbleClicked { add => _bubble.Clicked += value; remove => _bubble.Clicked -= value; }
+
+    /// <summary>Muestra un bocadillo de cómic junto al avatar durante <paramref name="ttlMs"/> milisegundos.</summary>
+    public void Say(string text, int ttlMs = 9000) { lock (_sayLock) _say = (text, ttlMs); }
+
+    /// <summary>true mientras hay un bocadillo en pantalla.</summary>
+    public bool BubbleVisible => _bubble.Visible;
+
     public void Show()
     {
         if (_thread != null) return;
@@ -114,6 +133,9 @@ public sealed unsafe class AvatarWindow : IDisposable
                 }
                 if (_closing) break;
                 long t0 = clock.ElapsedMilliseconds;
+                UpdateGaze();
+                ShowPendingBubble();
+                _bubble.Tick();
                 _animator.Update(clock.Elapsed.TotalSeconds);
                 rast.Render(_bits);
                 POINT src = default;
@@ -124,6 +146,7 @@ public sealed unsafe class AvatarWindow : IDisposable
                 if (left > 0) Thread.Sleep((int)left);
             }
 
+            _bubble.Dispose();
             DestroyWindow(_hwnd);
             DeleteObject(dib); DeleteDC(mem); ReleaseDC(0, screen);
         }
@@ -135,6 +158,27 @@ public sealed unsafe class AvatarWindow : IDisposable
             s_current = null;
             Closed?.Invoke();
         }
+    }
+
+    /// <summary>Mirada hacia el cursor: ángulos desde el centro de la cabeza (aprox. 28 % desde arriba de la ventana).</summary>
+    private void UpdateGaze()
+    {
+        if (!FollowCursor || _hwnd == 0) { _animator.CursorGaze = 0; return; }
+        RECT r; GetWindowRect(_hwnd, &r);
+        POINT p; GetCursorPos(&p);
+        double cx = (r.left + r.right) / 2.0, cy = r.top + (r.bottom - r.top) * 0.28;
+        double d = Math.Max(300, _h * 0.9);
+        _animator.CursorGaze = 1;
+        _animator.SetGaze((float)Math.Atan2(p.x - cx, d), (float)Math.Atan2(p.y - cy, d));
+    }
+
+    private void ShowPendingBubble()
+    {
+        (string Text, int Ttl)? s;
+        lock (_sayLock) { s = _say; _say = null; }
+        if (s is not { } v || _hwnd == 0) return;
+        RECT r; GetWindowRect(_hwnd, &r);
+        _bubble.Show(v.Text, v.Ttl, r.left + (int)(_w * 0.42), r.top + (int)(_h * 0.16), Math.Max(1, GetDpiForSystem() / 96.0));
     }
 
     private nint HandleMessage(nint hwnd, uint msg, nint wParam, nint lParam)
@@ -223,6 +267,7 @@ public sealed unsafe class AvatarWindow : IDisposable
     [DllImport("user32.dll")] private static extern int TrackPopupMenu(nint menu, uint flags, int x, int y, int reserved, nint hwnd, nint rect);
     [DllImport("user32.dll")] private static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(POINT* p);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint h, RECT* r);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint h);
     [DllImport("kernel32.dll")] private static extern nint GetModuleHandleW(nint name);
     [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);

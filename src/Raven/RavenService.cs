@@ -8,8 +8,9 @@ public sealed class RavenService
 {
     private readonly ChatHost _host;
     private readonly AvatarHost _avatar;
+    private readonly AvatarBrain _brain;
 
-    internal RavenService(ChatHost host, AvatarHost avatar) { _host = host; _avatar = avatar; }
+    internal RavenService(ChatHost host, AvatarHost avatar, AvatarBrain brain) { _host = host; _avatar = avatar; _brain = brain; }
 
     public StateDto GetState() => _host.State();
 
@@ -39,4 +40,11 @@ public sealed class RavenService
     public AvatarStateDto AvatarSetOpen(bool open) => _avatar.SetOpen(open);
 
     public AvatarStateDto AvatarSetPath(string path) => _avatar.SetPath(path);
+
+    public BehaviorDto GetBehavior() => _brain.Get();
+
+    public BehaviorDto SaveBehavior(BehaviorDto b) { _brain.Save(b); return _brain.Get(); }
+
+    /// <summary>Fuerza un pensamiento ahora (prueba); no altera el reloj de los siguientes.</summary>
+    public void ThinkNow() => _brain.ThinkNow();
 }

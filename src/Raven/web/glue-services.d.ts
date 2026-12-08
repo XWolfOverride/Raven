@@ -19,6 +19,10 @@ interface GlueServices {
     avatarState(): Promise<GlueTypes.AvatarStateDto>;
     avatarSetOpen(open: boolean): Promise<GlueTypes.AvatarStateDto>;
     avatarSetPath(path: string): Promise<GlueTypes.AvatarStateDto>;
+    getBehavior(): Promise<GlueTypes.BehaviorDto>;
+    saveBehavior(b: GlueTypes.BehaviorDto): Promise<GlueTypes.BehaviorDto>;
+    /** Fuerza un pensamiento ahora (prueba); no altera el reloj de los siguientes. */
+    thinkNow(): Promise<void>;
   };
 }
 
@@ -66,6 +70,36 @@ declare namespace GlueTypes {
     path: string;
     error: string | null;
     supported: boolean;
+    renderer: string;
+  }
+  /** Una personalidad predefinida. */
+  interface PresetDto {
+    name: string;
+    playful: number;
+    serious: number;
+    temper: number;
+    talkative: number;
+    mischief: number;
+    kindness: number;
+  }
+  /** Personalidad, pensamientos y mirada del avatar. Paid avisa de que un conector de pago gastaría tokens al pensar. */
+  interface BehaviorDto {
+    thoughts: boolean;
+    minSeconds: number;
+    maxSeconds: number;
+    preset: string;
+    playful: number;
+    serious: number;
+    temper: number;
+    talkative: number;
+    mischief: number;
+    kindness: number;
+    notes: string;
+    activity: string;
+    followCursor: boolean;
+    paid: boolean;
+    recent: string[];
+    presets: GlueTypes.PresetDto[];
   }
 }
 

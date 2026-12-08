@@ -16,6 +16,12 @@ const T = {
     thinking: "Pensando…", compacting: "Compactando el contexto…", confirmNew: "¿Empezar una conversación nueva? Se pierde la actual.",
     avatarTip: "Mostrar u ocultar el avatar en el escritorio", avatarPath: "Avatar (.vrm o .glb; vacío = cuervo de reserva)",
     you: "Tú", loaded: "Modelos cargados", noModels: "El conector no devolvió modelos.",
+    behavior: "Personalidad y pensamientos del avatar", preset: "Personalidad", notes: "Notas sobre ella (opcional)",
+    activity: "Qué estamos haciendo", actChat: "Charlando", actSerious: "Trabajando en serio", actJoke: "Bromeando",
+    gaze: "Su mirada sigue al ratón", thoughts: "Piensa por su cuenta cuando no hacemos nada",
+    minSec: "Espera mínima (s)", maxSec: "Espera máxima (s)", thinkNow: "Pensar ahora",
+    paidWarn: "Este conector no es local: cada pensamiento gasta tokens.",
+    custom: "Personalizada", playful: "Juguetona", serious: "Seria", temper: "Genio", talkative: "Habladora", mischief: "Traviesa", kindness: "Amable",
   },
   en: {
     placeholder: "Type a message… (Enter sends, Shift+Enter new line)", send: "Send", stop: "Stop",
@@ -30,6 +36,12 @@ const T = {
     thinking: "Thinking…", compacting: "Compacting the context…", confirmNew: "Start a new conversation? The current one is lost.",
     avatarTip: "Show or hide the desktop avatar", avatarPath: "Avatar (.vrm or .glb; empty = fallback raven)",
     you: "You", loaded: "Models loaded", noModels: "The connector returned no models.",
+    behavior: "Avatar personality and thoughts", preset: "Personality", notes: "Notes about her (optional)",
+    activity: "What we are doing", actChat: "Chatting", actSerious: "Working seriously", actJoke: "Joking around",
+    gaze: "Her gaze follows the mouse", thoughts: "Thinks on her own when we do nothing",
+    minSec: "Minimum wait (s)", maxSec: "Maximum wait (s)", thinkNow: "Think now",
+    paidWarn: "This connector is not local: every thought spends tokens.",
+    custom: "Custom", playful: "Playful", serious: "Serious", temper: "Temper", talkative: "Talkative", mischief: "Mischievous", kindness: "Kind",
   },
 };
 const L = T[(navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en"];
@@ -240,6 +252,7 @@ $("gear").onclick = async () => {
     $("sConnector").value = s.connector;
     $("sBase").value = s.baseUrl; $("sModel").value = s.model; $("sMode").value = s.mode; $("sMin").value = s.minTokens;
     $("sAvatar").value = (await glue.services.raven.avatarState()).path;
+    fillBehavior(await glue.services.raven.getBehavior());
     $("sKey").value = ""; $("sKey").placeholder = s.hasApiKey ? L.keySaved : "";
     $("sMsg").textContent = ""; $("models").replaceChildren();
     updateBaseRow();
@@ -265,12 +278,53 @@ function readSettings() {
 $("settingsForm").addEventListener("submit", async () => {
   try {
     await glue.services.raven.saveSettings(readSettings());
+    await glue.services.raven.saveBehavior(readBehavior());
     const av = await glue.services.raven.avatarState();
     if (av.path !== $("sAvatar").value.trim()) showAvatar(await glue.services.raven.avatarSetPath($("sAvatar").value));
     setState(await glue.services.raven.getState());
   }
   catch (e) { toast(e?.message || String(e)); }
 });
+
+// ---------------------------------------------------------------- comportamiento
+const TRAITS = ["playful", "serious", "temper", "talkative", "mischief", "kindness"];
+let presets = [];
+for (const t of TRAITS) {
+  const row = el("label", "slider"); row.append(el("span", null, L[t]));
+  const r = el("input"); r.type = "range"; r.min = 0; r.max = 1; r.step = 0.05; r.id = "b_" + t;
+  r.oninput = () => { $("bPreset").value = "__custom"; };
+  row.append(r); $("bSliders").append(row);
+}
+function fillBehavior(b) {
+  presets = b.presets;
+  $("bPreset").replaceChildren(...presets.map((p) => new Option(p.name, p.name)), new Option(L.custom, "__custom"));
+  $("bPreset").value = presets.some((p) => p.name === b.preset) ? b.preset : "__custom";
+  for (const t of TRAITS) $("b_" + t).value = b[t];
+  $("bNotes").value = b.notes; $("bActivity").value = b.activity; $("bGaze").checked = b.followCursor;
+  $("bThoughts").checked = b.thoughts; $("bMin").value = b.minSeconds; $("bMax").value = b.maxSeconds;
+  $("bPaid").hidden = !b.paid; $("bLog").textContent = b.recent.join("\n");
+}
+$("bPreset").onchange = () => {
+  const p = presets.find((x) => x.name === $("bPreset").value);
+  if (p) for (const t of TRAITS) $("b_" + t).value = p[t];
+};
+function readBehavior() {
+  const o = {
+    thoughts: $("bThoughts").checked, minSeconds: parseInt($("bMin").value, 10) || 60, maxSeconds: parseInt($("bMax").value, 10) || 180,
+    preset: $("bPreset").value === "__custom" ? L.custom : $("bPreset").value,
+    notes: $("bNotes").value, activity: $("bActivity").value, followCursor: $("bGaze").checked, paid: false, recent: [], presets: [],
+  };
+  for (const t of TRAITS) o[t] = parseFloat($("b_" + t).value);
+  return o;
+}
+$("bNow").onclick = async () => {
+  try {
+    await glue.services.raven.saveBehavior(readBehavior());
+    await glue.services.raven.thinkNow();
+    $("sMsg").textContent = L.thinking;
+  } catch (e) { toast(e?.message || String(e)); }
+};
+glue.on("raven.behavior", (b) => { $("bLog").textContent = b.recent.join("\n"); });
 
 // ---------------------------------------------------------------- avatar
 function showAvatar(a) {
