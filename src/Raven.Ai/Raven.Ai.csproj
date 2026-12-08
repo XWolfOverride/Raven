@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Raven.Ai</AssemblyName>
+    <RootNamespace>Raven.Ai</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Raven.Core\Raven.Core.csproj" />
+    <!-- Clientes de IA compartidos con hazme. Ruta de hermanos en xwolf-git; pasará a submódulo git. -->
+    <ProjectReference Include="..\..\..\Como\Como.Chat\Como.Chat.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Raven.Core</AssemblyName>
+    <RootNamespace>Raven</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,10 +1,10 @@
 # Raven — AGENTS.md
 
-Proyecto nuevo (2026-12-08): frontend de IA con avatar animado. Git lo gestiona el propietario: no hacer commit ni push sin que lo pida.
+Proyecto nuevo (2026-12-08): frontend de IA con avatar animado. Git: los commits y el push los gestiona la IA, agrupados con sentido (no uno por cambio).
 
 - C# / .NET 10 AOT + WolfGlue (`ProjectReference`). Chat en web; avatar en ventana acelerada Vulkan transparente.
 - Decisiones: ver `DOC/DISENO.md` (avatar VRM, Vulkan por Raw3D, base común reutilizable, alfa por ventana en capas con lectura).
 - Dependencia nueva en WolfGlue: `GlueSurfaceWindow` (`WolfGlue/DOC/VENTANAS-ACELERADAS.md`), sin implementar.
-- Sin micrófono por ahora. Estado: solo diseño, sin código.
+- Sin micrófono por ahora. Estado: modelo de contexto hecho (`src/Raven.Core/Context`: secciones, órdenes, deshacer, lector JSON; 36 pruebas en `tests/Raven.Tests`). `src/Raven.Ai`: prompt y herramienta `context`, petición con ids, bloque `<raven-context>` y `ChatSession` sobre `IChatClient` de `Como.Chat` (referencia por ruta de hermano `../Como`, pasará a submódulo); 68 pruebas con IA de mentira (incluye la pasada de compactación aparte, `ContextCompactor`, para modelos pequeños: DOC/CONTEXTO.md), sin red real ni interfaz todavía. Compilar y probar: `dotnet test Raven.slnx`. Sonda contra una IA real: `dotnet run --project tools/RavenProbe -- <base-url/v1> <modelo> [inline|pass|both]`.
 
 - Gestion del contexto por la IA (secciones con id, ordenes `replace`/`rewrite`/`drop`, herramienta `context`): `DOC/CONTEXTO.md`. Conectores y clientes: reutilizar los de Como/Hazme (usar `Como/Como.Chat` (ya extraída)).
