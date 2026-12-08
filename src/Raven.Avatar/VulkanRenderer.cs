@@ -13,7 +13,7 @@ namespace Raven.Avatar;
 /// </summary>
 internal sealed unsafe class VulkanRenderer : IAvatarRenderer
 {
-    private const int Stride = 32;   // pos(12) + normal(12) + uv(8)
+    private const int Stride = 56;   // pos(12) + normal(12) + uv(8) + articulaciones 4×u16 (8) + pesos 4×f32 (16)
 
     private readonly AvatarModel _m;
     private readonly SceneGeometry _g;
@@ -27,12 +27,17 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
     private byte* _readMap, _vertexMap;
     private readonly ulong[] _pipelines = new ulong[4];   // [blend*2 + doble cara]
     private readonly Dictionary<Texture, ulong> _texSets = [];
-    private ulong _whiteSet;
+    private ulong _whiteSet, _bufJoints, _jointSetLayout, _jointSet;
+    private byte* _jointMap;
     private readonly List<Draw> _draws = [];
-    private int _vertexCount;
+    private int _jointSlots;
     private string _gpu = "";
 
-    private sealed record Draw(Primitive Prim, int FirstVertex, int FirstIndex, ulong Set, Material? Mat);
+    /// <summary>Una primitiva dibujable; <c>JointBase</c> es su primera matriz en el buffer de articulaciones.</summary>
+    private sealed record Draw(Primitive Prim, int FirstVertex, int FirstIndex, ulong Set, Material? Mat, int Node, int Skin, int JointBase, int Mesh)
+    {
+        public float[]? MorphKey { get; set; }
+    }
 
     public string Name => $"Vulkan ({_gpu})";
 
@@ -248,8 +253,11 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
         var sli = new DescriptorSetLayoutCreateInfo { sType = SetLayoutInfo, count = 1, pBindings = &binding };
         ulong sl; Check(vkCreateDescriptorSetLayout(_dev, &sli, null, &sl), "vkCreateDescriptorSetLayout"); _setLayout = sl;
         var pcr = new PushConstantRange { stages = 0x11, offset = 0, size = 96 };
-        ulong layout = _setLayout;
-        var pli = new PipelineLayoutCreateInfo { sType = PipelineLayoutInfo, setCount = 1, pSets = &layout, pcCount = 1, pPcs = &pcr };
+        var jb = new DescriptorSetLayoutBinding { binding = 0, type = DescStorageBuffer, count = 1, stages = 1 };
+        var jli = new DescriptorSetLayoutCreateInfo { sType = SetLayoutInfo, count = 1, pBindings = &jb };
+        ulong jl; Check(vkCreateDescriptorSetLayout(_dev, &jli, null, &jl), "vkCreateDescriptorSetLayout"); _jointSetLayout = jl;
+        var layouts = stackalloc ulong[2] { _setLayout, _jointSetLayout };
+        var pli = new PipelineLayoutCreateInfo { sType = PipelineLayoutInfo, setCount = 2, pSets = layouts, pcCount = 1, pPcs = &pcr };
         ulong pl; Check(vkCreatePipelineLayout(_dev, &pli, null, &pl), "vkCreatePipelineLayout"); _pipeLayout = pl;
 
         ulong vs = LoadShader("avatar.vert.spv"), fs = LoadShader("avatar.frag.spv");
@@ -259,11 +267,13 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
         stages[1] = new PipelineShaderStageCreateInfo { sType = StageInfo, stage = 0x10, module = fs, pName = main };
 
         var vb = new VertexBinding { binding = 0, stride = Stride, rate = 0 };
-        var va = stackalloc VertexAttribute[3];
+        var va = stackalloc VertexAttribute[5];
         va[0] = new VertexAttribute { location = 0, format = FormatRgb32F, offset = 0 };
         va[1] = new VertexAttribute { location = 1, format = FormatRgb32F, offset = 12 };
         va[2] = new VertexAttribute { location = 2, format = FormatRg32F, offset = 24 };
-        var vin = new PipelineVertexInputStateCreateInfo { sType = VertexInputInfo, bindCount = 1, pBindings = &vb, attrCount = 3, pAttrs = va };
+        va[3] = new VertexAttribute { location = 3, format = FormatRgba16Uint, offset = 32 };
+        va[4] = new VertexAttribute { location = 4, format = FormatRgba32F, offset = 40 };
+        var vin = new PipelineVertexInputStateCreateInfo { sType = VertexInputInfo, bindCount = 1, pBindings = &vb, attrCount = 5, pAttrs = va };
         var ia = new PipelineInputAssemblyStateCreateInfo { sType = InputAsmInfo, topology = 3 };
         var vps = new PipelineViewportStateCreateInfo { sType = ViewportInfo, vpCount = 1, scCount = 1 };
         var ms = new PipelineMultisampleStateCreateInfo { sType = MultisampleInfo, samples = _samples };
@@ -292,19 +302,26 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
 
     private void CreateGeometry()
     {
-        // Mismo orden que SceneGeometry.Posed: así el vertex buffer se rellena secuencialmente cada fotograma.
-        var prims = _g.Posed(withMorph: false).Select(p => p.Prim).ToList();
-        int verts = prims.Sum(p => p.Positions.Length), indices = prims.Sum(p => p.Indices.Length);
+        // Una entrada por primitiva dibujable, en orden de nodos. Cada nodo con malla reserva sus matrices de articulación
+        // (las de su piel, o una sola —la del nodo— si no tiene piel).
+        var plan = new List<(int Node, int Mesh, int Skin, Primitive Prim)>();
+        for (int ni = 0; ni < _m.Nodes.Count; ni++)
+        {
+            var node = _m.Nodes[ni];
+            if (node.Mesh < 0 || node.Mesh >= _m.Meshes.Count) continue;
+            int skin = node.Skin >= 0 && node.Skin < _m.Skins.Count ? node.Skin : -1;
+            foreach (var p in _m.Meshes[node.Mesh].Primitives) plan.Add((ni, node.Mesh, skin, p));
+        }
+        int verts = plan.Sum(x => x.Prim.Positions.Length), indices = plan.Sum(x => x.Prim.Indices.Length);
         _bufVertex = CreateBuffer((ulong)Math.Max(verts, 1) * Stride, BufVertex, out _vertexMap);
         _bufIndex = CreateBuffer((ulong)Math.Max(indices, 1) * 4, BufIndex, out var indexMap);
-        _vertexCount = verts;
 
         var white = new Texture { Width = 1, Height = 1, Rgba = [255, 255, 255, 255] };
-        var setLayouts = new ulong[_m.Materials.Count + 2];
-        // un descriptor set por textura distinta (+ uno blanco)
         var textures = _m.Materials.Select(m => m.Texture).Where(t => t != null).Distinct().Cast<Texture>().ToList();
-        var ps = new DescriptorPoolSize { type = 1, count = (uint)textures.Count + 1 };
-        var dpi = new DescriptorPoolCreateInfo { sType = PoolInfo, maxSets = (uint)textures.Count + 1, sizeCount = 1, pSizes = &ps };
+        var sizes = stackalloc DescriptorPoolSize[2];
+        sizes[0] = new DescriptorPoolSize { type = 1, count = (uint)textures.Count + 1 };
+        sizes[1] = new DescriptorPoolSize { type = DescStorageBuffer, count = 1 };
+        var dpi = new DescriptorPoolCreateInfo { sType = PoolInfo, maxSets = (uint)textures.Count + 2, sizeCount = 2, pSizes = sizes };
         ulong dp; Check(vkCreateDescriptorPool(_dev, &dpi, null, &dp), "vkCreateDescriptorPool"); _descPool = dp;
 
         var sci = new SamplerCreateInfo { sType = SamplerInfo, mag = 1, min = 1, mipMode = 1, addrU = 0, addrV = 0, addrW = 0, minLod = 0, maxLod = 16f };
@@ -313,15 +330,87 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
         _whiteSet = MakeTextureSet(white);
         foreach (var t in textures) _texSets[t] = MakeTextureSet(t);
 
+        // los nodos con la misma malla comparten matrices solo si comparten nodo: una reserva por nodo
+        var jointBase = new Dictionary<int, int>();
+        int slots = 0;
+        foreach (var (node, _, skin, _) in plan)
+            if (jointBase.TryAdd(node, slots)) slots += skin >= 0 ? _m.Skins[skin].Joints.Length : 1;
+        _jointSlots = slots;
+
         int vOff = 0, iOff = 0;
         var idx = (uint*)indexMap;
-        foreach (var p in prims)
+        foreach (var (node, mesh, skin, p) in plan)
         {
             Material? mat = p.Material >= 0 && p.Material < _m.Materials.Count ? _m.Materials[p.Material] : null;
             ulong set = mat?.Texture is { } tx && _texSets.TryGetValue(tx, out var s) ? s : _whiteSet;
-            _draws.Add(new Draw(p, vOff, iOff, set, mat));
+            _draws.Add(new Draw(p, vOff, iOff, set, mat, node, skin, jointBase[node], mesh));
             for (int i = 0; i < p.Indices.Length; i++) idx[iOff + i] = (uint)p.Indices[i];
+
+            // datos de vértice que no cambian: normal, uv, articulaciones y pesos (la posición se escribe aparte)
+            bool skinned = skin >= 0 && p.Joints.Length >= p.Positions.Length * 4;
+            var v = _vertexMap + (long)vOff * Stride;
+            for (int i = 0; i < p.Positions.Length; i++, v += Stride)
+            {
+                var f = (float*)v;
+                f[0] = p.Positions[i].X; f[1] = p.Positions[i].Y; f[2] = p.Positions[i].Z;
+                f[3] = p.Normals[i].X; f[4] = p.Normals[i].Y; f[5] = p.Normals[i].Z;
+                bool uv = p.Uvs.Length == p.Positions.Length;
+                f[6] = uv ? p.Uvs[i].X : 0; f[7] = uv ? p.Uvs[i].Y : 0;
+                var j = (ushort*)(v + 32);
+                var w = (float*)(v + 40);
+                for (int k = 0; k < 4; k++)
+                {
+                    j[k] = skinned ? p.Joints[i * 4 + k] : (ushort)0;
+                    w[k] = skinned ? p.Weights[i * 4 + k] : k == 0 ? 1f : 0f;
+                }
+            }
             vOff += p.Positions.Length; iOff += p.Indices.Length;
+        }
+
+        // buffer de matrices de articulación (storage, visible para la CPU) y su descriptor set
+        _bufJoints = CreateBuffer((ulong)Math.Max(slots, 1) * 64, BufStorage, out _jointMap);
+        ulong jl = _jointSetLayout, js;
+        var ai = new DescriptorSetAllocateInfo { sType = SetAllocInfo, pool = _descPool, count = 1, pLayouts = &jl };
+        Check(vkAllocateDescriptorSets(_dev, &ai, &js), "vkAllocateDescriptorSets"); _jointSet = js;
+        var bi = new DescriptorBufferInfo { buffer = _bufJoints, offset = 0, range = (ulong)Math.Max(slots, 1) * 64 };
+        var w2 = new WriteDescriptorSet { sType = WriteSet, set = _jointSet, binding = 0, count = 1, type = DescStorageBuffer, pBuffer = &bi };
+        vkUpdateDescriptorSets(_dev, 1, &w2, 0, null);
+    }
+
+    /// <summary>Matrices de articulación de este fotograma (IBM × mundo) y formas morfológicas que hayan cambiado.</summary>
+    private void UpdatePose()
+    {
+        var m = (Matrix4x4*)_jointMap;
+        int doneNode = -1;
+        foreach (var d in _draws)
+        {
+            if (d.Node == doneNode) continue;   // las primitivas de un mismo nodo van seguidas
+            doneNode = d.Node;
+            if (d.Skin >= 0)
+            {
+                var sk = _m.Skins[d.Skin];
+                for (int j = 0; j < sk.Joints.Length; j++) m[d.JointBase + j] = sk.InverseBind[j] * _m.Nodes[sk.Joints[j]].World;
+            }
+            else m[d.JointBase] = _m.Nodes[d.Node].World;
+        }
+
+        foreach (var d in _draws)
+        {
+            var p = d.Prim;
+            if (p.Morphs.Length == 0) continue;
+            var w = _m.Meshes[d.Mesh].MorphWeights;
+            if (d.MorphKey != null && d.MorphKey.AsSpan().SequenceEqual(w)) continue;
+            if (d.MorphKey == null && !w.Any(x => x > 0)) { d.MorphKey = (float[])w.Clone(); continue; }
+            d.MorphKey = (float[])w.Clone();
+            var v = _vertexMap + (long)d.FirstVertex * Stride;
+            for (int i = 0; i < p.Positions.Length; i++, v += Stride)
+            {
+                var pos = p.Positions[i];
+                for (int k = 0; k < p.Morphs.Length && k < w.Length; k++)
+                    if (w[k] > 0) pos += p.Morphs[k][i] * w[k];
+                var f = (float*)v;
+                f[0] = pos.X; f[1] = pos.Y; f[2] = pos.Z;
+            }
         }
     }
 
@@ -396,20 +485,7 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
 
     public void Render(byte* dst)
     {
-        // posiciones y normales de este fotograma (piel y formas en la CPU)
-        int d = 0;
-        foreach (var (pos, nor, prim) in _g.Posed(withMorph: true))
-        {
-            var f = (float*)(_vertexMap + (long)_draws[d].FirstVertex * Stride);
-            bool uv = prim.Uvs.Length == pos.Length;
-            for (int i = 0; i < pos.Length; i++, f += 8)
-            {
-                f[0] = pos[i].X; f[1] = pos[i].Y; f[2] = pos[i].Z;
-                f[3] = nor[i].X; f[4] = nor[i].Y; f[5] = nor[i].Z;
-                f[6] = uv ? prim.Uvs[i].X : 0; f[7] = uv ? prim.Uvs[i].Y : 0;
-            }
-            d++;
-        }
+        UpdatePose();   // matrices de articulación y formas morfológicas; la piel la aplica la GPU
 
         Check(vkResetCommandBuffer(_cmd, 0), "vkResetCommandBuffer");
         var bi = new CommandBufferBeginInfo { sType = CmdBeginInfo, flags = 1 };
@@ -432,6 +508,8 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
         ulong vb = _bufVertex, off = 0;
         vkCmdBindVertexBuffers(_cmd, 0, 1, &vb, &off);
         vkCmdBindIndexBuffer(_cmd, _bufIndex, 0, 1);
+        ulong jointSet = _jointSet;
+        vkCmdBindDescriptorSets(_cmd, 0, _pipeLayout, 1, 1, &jointSet, 0, null);
 
         var viewProj = _g.ViewProj;
         int lastPipe = -1; ulong lastSet = 0;
@@ -447,7 +525,7 @@ internal sealed unsafe class VulkanRenderer : IAvatarRenderer
                 {
                     Vp = viewProj,
                     Color = mat?.BaseColor ?? new Vector4(0.8f, 0.8f, 0.8f, 1f),
-                    Params = new Vector4(mat?.Cutoff ?? 0.5f, pass == AlphaMode.Blend ? 2f : pass == AlphaMode.Mask ? 1f : 0f, 0, 0),
+                    Params = new Vector4(mat?.Cutoff ?? 0.5f, pass == AlphaMode.Blend ? 2f : pass == AlphaMode.Mask ? 1f : 0f, dr.JointBase, 0),
                 };
                 vkCmdPushConstants(_cmd, _pipeLayout, 0x11, 0, 96, &pc);
                 vkCmdDrawIndexed(_cmd, (uint)dr.Prim.Indices.Length, 1, (uint)dr.FirstIndex, dr.FirstVertex, 0);

@@ -16,10 +16,11 @@ internal static unsafe class Vk
         BufferBarrier = 44, ImageBarrier = 45;
 
     // ---- constantes ----
+    public const uint FormatRgba16Uint = 95, FormatRgba32F = 109, DescStorageBuffer = 7;
     public const uint FormatR8G8B8A8 = 37, FormatB8G8R8A8 = 44, FormatD32 = 126, FormatRgb32F = 106, FormatRg32F = 103;
     public const uint LayoutUndefined = 0, LayoutColorAtt = 2, LayoutDepthAtt = 3, LayoutShaderRead = 5, LayoutTransferSrc = 6, LayoutTransferDst = 7;
     public const uint UsageTransferSrc = 1, UsageTransferDst = 2, UsageSampled = 4, UsageColorAtt = 0x10, UsageDepthAtt = 0x20;
-    public const uint BufIndex = 0x40, BufVertex = 0x80;
+    public const uint BufIndex = 0x40, BufVertex = 0x80, BufStorage = 0x20;
     public const uint MemDeviceLocal = 1, MemHostVisible = 2, MemHostCoherent = 4;
     public const uint StageTop = 1, StageFragment = 0x80, StageEarlyFrag = 0x100, StageColorOut = 0x400, StageTransfer = 0x1000, StageHost = 0x4000;
     public const uint AccShaderRead = 0x20, AccColorWrite = 0x100, AccDepthWrite = 0x400, AccTransferRead = 0x800, AccTransferWrite = 0x1000, AccHostRead = 0x2000;
@@ -64,6 +65,7 @@ internal static unsafe class Vk
     [StructLayout(LayoutKind.Sequential)] public struct DescriptorPoolSize { public uint type, count; }
     [StructLayout(LayoutKind.Sequential)] public struct DescriptorPoolCreateInfo { public uint sType; public void* pNext; public uint flags, maxSets, sizeCount; public DescriptorPoolSize* pSizes; }
     [StructLayout(LayoutKind.Sequential)] public struct DescriptorSetAllocateInfo { public uint sType; public void* pNext; public ulong pool; public uint count; public ulong* pLayouts; }
+    [StructLayout(LayoutKind.Sequential)] public struct DescriptorBufferInfo { public ulong buffer, offset, range; }
     [StructLayout(LayoutKind.Sequential)] public struct DescriptorImageInfo { public ulong sampler, view; public uint layout; }
     [StructLayout(LayoutKind.Sequential)] public struct WriteDescriptorSet { public uint sType; public void* pNext; public ulong set; public uint binding, element, count, type; public DescriptorImageInfo* pImage; public void* pBuffer; public void* pTexel; }
     [StructLayout(LayoutKind.Sequential)] public struct CommandPoolCreateInfo { public uint sType; public void* pNext; public uint flags, family; }

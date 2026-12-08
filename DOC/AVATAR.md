@@ -10,8 +10,10 @@
 - **Animación** (`Animator`): respiración, balanceo de cabeza, parpadeo (`blink`) y boca (`aa`) mientras la IA escribe.
 - **Dibujo** (`IAvatarRenderer`): BGRA con alfa premultiplicado, cuerpo entero encuadrado, sombreado suave.
   - `VulkanRenderer` (por defecto): llamadas directas a `vulkan-1.dll` (`Vk.cs`), imagen fuera de pantalla con MSAA 4× y
-    mipmaps en las texturas, lectura a memoria de la CPU. La piel y las formas morfológicas se calculan en la CPU
-    (`SceneGeometry`); la GPU rasteriza y sombrea (`Shaders/`). ~23 ms por fotograma con un VRM de 20 MB.
+    mipmaps en las texturas, lectura a memoria de la CPU. La **piel la aplica la GPU** (el shader de vértices
+    mezcla 4 articulaciones por vértice con un buffer de matrices IBM×mundo); la CPU solo anima los huesos, sube esas
+    matrices y reescribe las posiciones de las mallas con formas morfológicas activas (parpadeo, boca). `SceneGeometry`
+    queda para el encuadre y el respaldo por CPU. ~2-3 ms por fotograma con un VRM de 20 MB (~1 % de CPU).
   - `Rasterizer` (respaldo): el mismo resultado por CPU (en paralelo, supermuestreo 2×), ~95 ms. Se usa si no hay Vulkan.
   - `RAVEN_RENDER=cpu|vulkan` fuerza uno. `AvatarRenderers.Create` cae a CPU y avisa si Vulkan falla.
   - Shaders: GLSL en `src/Raven.Avatar/Shaders/*.vert|frag`; los `.spv` compilados van en el repositorio (incrustados), de modo
@@ -28,7 +30,7 @@ Elegir avatar: ajustes de Raven → «Avatar» (ruta a un `.vrm`/`.glb`) o varia
 
 ## Pendiente
 
-- Piel en la GPU (hoy en la CPU), mover el dibujo Vulkan a Raw3D (`IRawPresenter`) y presentación directa sin lectura en
+- Mover el dibujo Vulkan a Raw3D (`IRawPresenter`) y presentación directa sin lectura en
   ventanas opacas; MToon (contorno, sombreado en bandas); *spring bones* (pelo y ropa); JPEG.
 - Mirada y emociones desde el contenido de la respuesta; micrófono y labios sincronizados.
-- Rendimiento: lo que queda por fotograma es la piel en CPU y la lectura de la imagen.
+- Rendimiento: lo que queda por fotograma es la lectura de la imagen a la CPU (la quitaría la presentación directa).
