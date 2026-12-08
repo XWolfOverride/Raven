@@ -7,8 +7,9 @@ namespace Raven.App;
 public sealed class RavenService
 {
     private readonly ChatHost _host;
+    private readonly AvatarHost _avatar;
 
-    internal RavenService(ChatHost host) => _host = host;
+    internal RavenService(ChatHost host, AvatarHost avatar) { _host = host; _avatar = avatar; }
 
     public StateDto GetState() => _host.State();
 
@@ -32,4 +33,10 @@ public sealed class RavenService
     public ConnectorInfoDto[] Connectors() => _host.Connectors();
 
     public Task<string[]> ListModelsAsync() => _host.ListModelsAsync();
+
+    public AvatarStateDto AvatarState() => _avatar.State();
+
+    public AvatarStateDto AvatarSetOpen(bool open) => _avatar.SetOpen(open);
+
+    public AvatarStateDto AvatarSetPath(string path) => _avatar.SetPath(path);
 }

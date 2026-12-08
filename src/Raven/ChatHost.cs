@@ -27,6 +27,10 @@ internal sealed class ChatHost
 
     public ChatHost(GlueApp app) => _app = app;
 
+    internal SettingsStore Store => _store;
+    /// <summary>true cuando empieza a llegar texto de la IA; false al terminar la respuesta.</summary>
+    internal Action<bool>? SpeakingChanged { get; set; }
+
     public bool Busy { get; private set; }
 
     // ------------------------------------------------------------------ ajustes
@@ -120,11 +124,11 @@ internal sealed class ChatHost
                 PushState();
             };
 
-            var result = await session.SendAsync(text, d => _app.Emit("raven.delta", d), _cts.Token);
+            var result = await session.SendAsync(text, d => { SpeakingChanged?.Invoke(true); _app.Emit("raven.delta", d); }, _cts.Token);
 
             if (result.Compaction is { Changed: true, Applied: { } a })
                 _notice = $"Contexto compactado: −{a.TokensSaved} tokens.";
-            else if (result.Compaction?.Error is { } e)
+            else if (result.Compaction?.Error is { } e && !e.Contains("too recent", StringComparison.Ordinal))
                 _notice = "La compactación no se pudo aplicar: " + e;
             if (result.Errors.Count > 0) _notice = (_notice is null ? "" : _notice + " ") + string.Join(" ", result.Errors);
         }
@@ -139,6 +143,7 @@ internal sealed class ChatHost
         finally
         {
             Busy = false;
+            SpeakingChanged?.Invoke(false);
             _phase = "";
             _cts?.Dispose();
             _cts = null;

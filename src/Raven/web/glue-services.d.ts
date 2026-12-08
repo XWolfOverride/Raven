@@ -16,6 +16,9 @@ interface GlueServices {
     saveSettings(settings: GlueTypes.SettingsDto): Promise<void>;
     connectors(): Promise<GlueTypes.ConnectorInfoDto[]>;
     listModels(): Promise<string[]>;
+    avatarState(): Promise<GlueTypes.AvatarStateDto>;
+    avatarSetOpen(open: boolean): Promise<GlueTypes.AvatarStateDto>;
+    avatarSetPath(path: string): Promise<GlueTypes.AvatarStateDto>;
   };
 }
 
@@ -56,6 +59,13 @@ declare namespace GlueTypes {
   interface ConnectorInfoDto {
     id: string;
     hasBaseUrl: boolean;
+  }
+  /** Estado del avatar de escritorio. */
+  interface AvatarStateDto {
+    open: boolean;
+    path: string;
+    error: string | null;
+    supported: boolean;
   }
 }
 

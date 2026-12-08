@@ -14,6 +14,7 @@ const T = {
     keySaved: "(guardada; deja vacío para conservarla)", summary: "Resumen", replaces: "sustituye", original: "Ver original",
     hide: "Ocultar original", restore: "Restaurar", dropped: "Sección retirada", pin: "Fijar", unpin: "Soltar",
     thinking: "Pensando…", compacting: "Compactando el contexto…", confirmNew: "¿Empezar una conversación nueva? Se pierde la actual.",
+    avatarTip: "Mostrar u ocultar el avatar en el escritorio", avatarPath: "Avatar (.vrm o .glb; vacío = cuervo de reserva)",
     you: "Tú", loaded: "Modelos cargados", noModels: "El conector no devolvió modelos.",
   },
   en: {
@@ -27,6 +28,7 @@ const T = {
     keySaved: "(saved; leave empty to keep it)", summary: "Summary", replaces: "replaces", original: "Show original",
     hide: "Hide original", restore: "Restore", dropped: "Removed section", pin: "Pin", unpin: "Unpin",
     thinking: "Thinking…", compacting: "Compacting the context…", confirmNew: "Start a new conversation? The current one is lost.",
+    avatarTip: "Show or hide the desktop avatar", avatarPath: "Avatar (.vrm or .glb; empty = fallback raven)",
     you: "You", loaded: "Models loaded", noModels: "The connector returned no models.",
   },
 };
@@ -237,6 +239,7 @@ $("gear").onclick = async () => {
     $("sConnector").replaceChildren(...connectors.map((c) => new Option(c.id, c.id)));
     $("sConnector").value = s.connector;
     $("sBase").value = s.baseUrl; $("sModel").value = s.model; $("sMode").value = s.mode; $("sMin").value = s.minTokens;
+    $("sAvatar").value = (await glue.services.raven.avatarState()).path;
     $("sKey").value = ""; $("sKey").placeholder = s.hasApiKey ? L.keySaved : "";
     $("sMsg").textContent = ""; $("models").replaceChildren();
     updateBaseRow();
@@ -260,9 +263,26 @@ function readSettings() {
   };
 }
 $("settingsForm").addEventListener("submit", async () => {
-  try { await glue.services.raven.saveSettings(readSettings()); setState(await glue.services.raven.getState()); }
+  try {
+    await glue.services.raven.saveSettings(readSettings());
+    const av = await glue.services.raven.avatarState();
+    if (av.path !== $("sAvatar").value.trim()) showAvatar(await glue.services.raven.avatarSetPath($("sAvatar").value));
+    setState(await glue.services.raven.getState());
+  }
   catch (e) { toast(e?.message || String(e)); }
 });
 
+// ---------------------------------------------------------------- avatar
+function showAvatar(a) {
+  $("avatar").hidden = !a.supported;
+  $("avatar").classList.toggle("on", a.open);
+  if (a.error) toast(a.error);
+}
+$("avatar").onclick = async () => {
+  try { showAvatar(await glue.services.raven.avatarSetOpen(!$("avatar").classList.contains("on"))); }
+  catch (e) { toast(e?.message || String(e)); }
+};
+glue.on("raven.avatar", showAvatar);
+
 // ---------------------------------------------------------------- arranque
-(async () => { setState(await glue.services.raven.getState()); $("input").focus(); })();
+(async () => { setState(await glue.services.raven.getState()); showAvatar(await glue.services.raven.avatarState()); $("input").focus(); })();

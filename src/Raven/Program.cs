@@ -20,7 +20,9 @@ internal static class Program
         app.Content = new EmbeddedContent(typeof(Program).Assembly);
 
         var host = new ChatHost(app);
-        app.Bridge.Register(new RavenService(host));
+        using var avatar = new AvatarHost(app, host.Store);
+        host.SpeakingChanged = avatar.Speaking;
+        app.Bridge.Register(new RavenService(host, avatar));
 #if DEBUG
         // Tipos TypeScript de glue.services para el editor (solo al depurar, desde la carpeta del proyecto)
         if (Directory.Exists("web")) GlueServicesTypeScript.Write("web/glue-services.d.ts");

@@ -3,6 +3,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <IsAotCompatible>false</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -12,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Raven.Core\Raven.Core.csproj" />
     <ProjectReference Include="..\..\src\Raven.Ai\Raven.Ai.csproj" />
+    <ProjectReference Include="..\..\src\Raven.Avatar\Raven.Avatar.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

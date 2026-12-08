@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="src/Raven.Core/Raven.Core.csproj" />
   <Project Path="src/Raven.Ai/Raven.Ai.csproj" />
+  <Project Path="src/Raven.Avatar/Raven.Avatar.csproj" />
   <Project Path="src/Raven/Raven.csproj" />
   <Project Path="tests/Raven.Tests/Raven.Tests.csproj" />
 </Solution>

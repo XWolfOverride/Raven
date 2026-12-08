@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Raven.Ai\Raven.Ai.csproj" />
+    <ProjectReference Include="..\Raven.Avatar\Raven.Avatar.csproj" />
     <!-- WolfGlue como proyecto hermano en xwolf-git; pasará a submódulo git (lib/WolfGlue). -->
     <ProjectReference Include="..\..\..\WolfGlue\src\WolfGlue\WolfGlue.csproj" />
     <!-- La web va incrustada en el ejecutable -->
