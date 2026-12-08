@@ -10,7 +10,7 @@ public sealed unsafe class AvatarTests
     {
         var anim = new Animator(model);
         anim.Update(t);
-        var r = new Rasterizer(model, w, h);
+        using var r = AvatarRenderers.Create(model, w, h, out _);
         var buf = new byte[w * h * 4];
         fixed (byte* p = buf) r.Render(p);
         return buf;
@@ -69,9 +69,16 @@ public sealed unsafe class AvatarTests
         var path = Environment.GetEnvironmentVariable("RAVEN_VRM");
         var model = path is { Length: > 0 } ? GltfLoader.Load(path) : Placeholder.Raven();
         var buf = Render(model, 360, 520);
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 10; i++) Render(model, 360, 520, i * 0.1);
-        File.WriteAllText(Path.Combine(dir, "ms.txt"), $"{sw.ElapsedMilliseconds / 10.0} ms/fotograma (incluye crear el rasterizador)");
+        using var rr = AvatarRenderers.Create(model, 360, 520, out var note);
+        var an = new Animator(model);
+        var frame = new byte[360 * 520 * 4];
+        fixed (byte* fp = frame)
+        {
+            rr.Render(fp);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 30; i++) { an.Update(i * 0.05); rr.Render(fp); }
+            File.WriteAllText(Path.Combine(dir, "ms.txt"), $"{rr.Name}: {sw.ElapsedMilliseconds / 30.0:F1} ms/fotograma {note}");
+        }
         File.WriteAllBytes(Path.Combine(dir, "avatar.png"), MakePng(360, 520, Unpremultiply(buf)));
     }
 

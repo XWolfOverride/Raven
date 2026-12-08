@@ -34,6 +34,10 @@ public sealed unsafe class AvatarWindow : IDisposable
         _logicalW = width; _logicalH = height; _openText = openText; _closeText = closeText;
     }
 
+    /// <summary>«Vulkan (GPU)» o «CPU», y el motivo si cayó a CPU.</summary>
+    public string RendererName { get; private set; } = "";
+    public string? RendererNote { get; private set; }
+
     public bool IsOpen => _hwnd != 0 && !_closing;
 
     public bool Speaking { get => _animator.Speaking; set => _animator.Speaking = value; }
@@ -67,7 +71,8 @@ public sealed unsafe class AvatarWindow : IDisposable
         {
             double scale = Math.Max(1, GetDpiForSystem() / 96.0);
             _w = (int)(_logicalW * scale); _h = (int)(_logicalH * scale);
-            var rast = new Rasterizer(_model, _w, _h, _w * _h > 600_000 ? 1 : 2);
+            using var rast = AvatarRenderers.Create(_model, _w, _h, out var note);
+            RendererName = rast.Name; RendererNote = note;
 
             nint hInst = GetModuleHandleW(0);
             fixed (char* cls = "RavenAvatar")

@@ -6,96 +6,32 @@ namespace Raven.Avatar;
 /// Dibujado por CPU de un <see cref="AvatarModel"/> en BGRA con alfa premultiplicado.
 /// Mismo contrato que tendrá el dibujado Vulkan (imagen con alfa lista para la ventana en capas).
 /// </summary>
-public sealed unsafe class Rasterizer
+public sealed unsafe class Rasterizer : IAvatarRenderer
 {
     private readonly AvatarModel _m;
+    private readonly SceneGeometry _g;
     private readonly int _w, _h, _ss;
     private readonly uint[] _color;   // BGRA premultiplicado a resolución de supermuestreo
     private readonly float[] _depth;
-    private Matrix4x4 _view, _proj;
 
     public Rasterizer(AvatarModel model, int width, int height, int supersample = 2)
     {
         _m = model; _w = width; _h = height; _ss = Math.Max(1, supersample);
         _color = new uint[_w * _ss * _h * _ss];
         _depth = new float[_color.Length];
-        FitCamera();
+        _g = new SceneGeometry(model, width, height);
     }
 
-    /// <summary>Encuadra el cuerpo entero (en pose de reposo) con un margen.</summary>
-    private void FitCamera()
-    {
-        _m.UpdateWorld();
-        var min = new Vector3(float.MaxValue); var max = new Vector3(float.MinValue);
-        foreach (var (pos, _, _) in Posed(withMorph: false))
-            foreach (var p in pos) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
-        if (min.X > max.X) { min = -Vector3.One; max = Vector3.One; }
-        var c = (min + max) / 2;
-        float h = Math.Max(max.Y - min.Y, (max.X - min.X) * _h / (float)_w) * 1.08f;
-        float fov = 24f * MathF.PI / 180f;
-        float dist = h / 2 / MathF.Tan(fov / 2);
-        _view = Matrix4x4.CreateLookAt(c + new Vector3(0, 0, dist), c, Vector3.UnitY);
-        _proj = Matrix4x4.CreatePerspectiveFieldOfView(fov, _w / (float)_h, dist * 0.1f, dist * 4);
-    }
+    public string Name => "CPU";
 
-    private IEnumerable<(Vector3[] Pos, Vector3[] Nor, Primitive Prim)> Posed(bool withMorph)
-    {
-        for (int ni = 0; ni < _m.Nodes.Count; ni++)
-        {
-            var node = _m.Nodes[ni];
-            if (node.Mesh < 0 || node.Mesh >= _m.Meshes.Count) continue;
-            var mesh = _m.Meshes[node.Mesh];
-            Matrix4x4[]? skinM = null;
-            if (node.Skin >= 0 && node.Skin < _m.Skins.Count)
-            {
-                var sk = _m.Skins[node.Skin];
-                skinM = new Matrix4x4[sk.Joints.Length];
-                for (int j = 0; j < skinM.Length; j++) skinM[j] = sk.InverseBind[j] * _m.Nodes[sk.Joints[j]].World;
-            }
-            foreach (var p in mesh.Primitives)
-            {
-                int n = p.Positions.Length;
-                var pos = new Vector3[n]; var nor = new Vector3[n];
-                var weights = mesh.MorphWeights;
-                Action<int> vertex = i =>
-                {
-                    var v = p.Positions[i];
-                    if (withMorph)
-                        for (int k = 0; k < p.Morphs.Length && k < mesh.MorphWeights.Length; k++)
-                            if (mesh.MorphWeights[k] > 0) v += p.Morphs[k][i] * mesh.MorphWeights[k];
-                    if (skinM != null && p.Joints.Length >= (i + 1) * 4)
-                    {
-                        Matrix4x4 acc = default; float ws = 0;
-                        for (int k = 0; k < 4; k++)
-                        {
-                            float w = p.Weights[i * 4 + k];
-                            if (w <= 0) continue;
-                            var sm = skinM[Math.Min(p.Joints[i * 4 + k], skinM.Length - 1)];
-                            acc = ws == 0 ? sm * w : acc + sm * w;
-                            ws += w;
-                        }
-                        if (ws > 0) { pos[i] = Vector3.Transform(v, acc); nor[i] = Vector3.Normalize(Vector3.TransformNormal(p.Normals[i], acc)); }
-                        else { pos[i] = v; nor[i] = p.Normals[i]; }
-                    }
-                    else
-                    {
-                        pos[i] = Vector3.Transform(v, node.World);
-                        nor[i] = Vector3.TransformNormal(p.Normals[i], node.World);
-                    }
-                };
-                if (n > 3000) Parallel.For(0, n, vertex); else for (int i = 0; i < n; i++) vertex(i);
-
-                yield return (pos, nor, p);
-            }
-        }
-    }
+    public void Dispose() { }
 
     /// <summary>Dibuja el estado actual del modelo en <paramref name="dst"/> (BGRA premultiplicado, w*h*4 bytes).</summary>
     public void Render(byte* dst)
     {
         Array.Clear(_color);
         Array.Fill(_depth, float.MaxValue);
-        var items = Posed(withMorph: true).Select(i => Project(i.Pos, i.Nor, i.Prim)).ToList();
+        var items = _g.Posed(withMorph: true).Select(i => Project(i.Pos, i.Nor, i.Prim)).ToList();
         int H = _h * _ss, bands = Math.Max(1, Math.Min(Environment.ProcessorCount, 8));
         Parallel.For(0, bands, b =>
         {
@@ -112,7 +48,7 @@ public sealed unsafe class Rasterizer
     private Projected Project(Vector3[] pos, Vector3[] nor, Primitive prim)
     {
         int W = _w * _ss, H = _h * _ss;
-        var vp = _view * _proj;
+        var vp = _g.ViewProj;
         int n = pos.Length;
         var sx = new float[n]; var sy = new float[n]; var sz = new float[n]; var iw = new float[n];
         for (int i = 0; i < n; i++)

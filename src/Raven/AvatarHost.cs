@@ -20,7 +20,7 @@ internal sealed class AvatarHost : IDisposable
 
     public string Path => _store.Get(PathKey) ?? Environment.GetEnvironmentVariable("RAVEN_VRM") ?? "";
 
-    public AvatarStateDto State() => new(_window?.IsOpen == true, Path, _error, OperatingSystem.IsWindows());
+    public AvatarStateDto State() => new(_window?.IsOpen == true, Path, _error, OperatingSystem.IsWindows(), _window?.IsOpen == true ? _window.RendererName : "");
 
     public AvatarStateDto SetOpen(bool open)
     {
@@ -71,6 +71,7 @@ internal sealed class AvatarHost : IDisposable
         win.Closed += () => _app.Invoke(() => _app.Emit("raven.avatar", State()));
         _window = win;
         win.Show();
+        if (win.RendererNote is { } note) _error = note;
     }
 
     private void Close()

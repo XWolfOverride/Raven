@@ -276,6 +276,7 @@ $("settingsForm").addEventListener("submit", async () => {
 function showAvatar(a) {
   $("avatar").hidden = !a.supported;
   $("avatar").classList.toggle("on", a.open);
+  $("avatar").title = L.avatarTip + (a.open && a.renderer ? " · " + a.renderer : "");
   if (a.error) toast(a.error);
 }
 $("avatar").onclick = async () => {

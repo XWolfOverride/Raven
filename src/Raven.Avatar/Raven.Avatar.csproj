@@ -6,4 +6,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\*.spv" LogicalName="shaders/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

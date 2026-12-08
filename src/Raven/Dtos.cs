@@ -18,7 +18,7 @@ public sealed record SettingsDto(
 public sealed record ConnectorInfoDto(string Id, bool HasBaseUrl);
 
 /// <summary>Estado del avatar de escritorio.</summary>
-public sealed record AvatarStateDto(bool Open, string Path, string? Error, bool Supported);
+public sealed record AvatarStateDto(bool Open, string Path, string? Error, bool Supported, string Renderer);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(SectionDto))]
