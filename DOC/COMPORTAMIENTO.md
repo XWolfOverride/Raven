@@ -54,3 +54,41 @@ ganas de hablar, entra directamente en la ventana de chat.
   «Sin título») ni con horas de actividad de teclado en primer plano.
 - Preferir travesuras reversibles (mover o minimizar una ventana, bocadillos falsos, esconder el cursor).
 - Cuatro niveles de permiso (observar, señalar, interactuar, travesuras), desactivados por defecto; cerrar, el último y apagado.
+
+## Guiones (M1.5: `Raven.Core/Behavior/Script`)
+
+Para no llamar a la IA a cada gesto, la IA puede escribir un **guion**: un lenguaje de líneas diminuto que el programa
+ejecuta solo, sin red. Sin variables, bucles ni expresiones: lo único que puede hacer es lo que expone el personaje, así
+que el aislamiento lo da el propio lenguaje (y es compatible con AOT: no hay intérprete de otro lenguaje).
+
+```
+now:                                   # se ejecuta al cargarlo (soliloquio)
+  say "Qué silencio..."
+  wait 8s
+  ask "¿Guardo la nota?" "Sí" "No" custom
+  say "Entendido: {answer}"
+on cursor_near 150 cooldown 30s:       # también: cursor_far, clicked, user_spoke, idle 90s, every 60s
+  emotion surprised
+  say "¡Eh!"
+```
+
+- Acciones: `say`, `emotion`, `play` (reservada para M2), `wait`, `ask` (botones; `custom` añade «otra respuesta» que
+  abre el chat), `ask_ai` (una petición a la IA: máx. 6 por hora), `remember` (entra en el contexto) y
+  `delay_thoughts` (alarga la espera hasta el próximo pensamiento).
+- **Tolerante**: cercas de código, comillas de varios tipos, mayúsculas, dos puntos opcionales. Una línea o cabecera
+  que no entiende se anota y se salta; el resto del guion vale.
+- **Topes que el guion no puede superar** (`ScriptLimits`): 20 reglas, 12 pasos por bloque, 160 caracteres por texto,
+  espera máxima de 60 s por `wait`, enfriamiento mínimo de 5 s por regla, `every` mínimo de 10 s, 3 s entre dos
+  frases, 3 secuencias a la vez y 3 min de espera a una pregunta.
+- **Retrasar pensamientos solo suma** (`ThoughtScheduler.Postpone`): un valor negativo o cero no hace nada, con tope de
+  10 min, y la cadencia mínima configurada nunca baja.
+- Los pensamientos pueden devolver un campo `script` (texto o lista de líneas) que sustituye al anterior; se guarda en
+  los ajustes y se puede editar a mano en el diálogo de Ajustes.
+- Los pensamientos corren aparte: mientras la IA tarda, el guion, los botones y la cara siguen funcionando.
+
+### Botones de opciones
+
+`ask` muestra los botones en el bocadillo. Pulsar uno guarda la pregunta y la respuesta en el contexto (la pregunta como
+sección del avatar, o como resumen si la conversación aún no tiene turno de usuario) y la respuesta queda en `{answer}`.
+«Otra respuesta…» abre el chat con la pregunta puesta. Con clic derecho o al caducar no se responde.
+Pendiente: los mismos botones dentro de la ventana de chat.

@@ -8,7 +8,7 @@ namespace Raven.Ai;
 /// <summary>Todo lo que el avatar sabe cuando piensa.</summary>
 public sealed record ThoughtInput(
     Personality Personality, Mood Mood, string Activity, string ConversationExcerpt,
-    IReadOnlyList<Thought> Recent, string Environment, IReadOnlyList<string> Animations, DateTimeOffset Now);
+    IReadOnlyList<Thought> Recent, string Environment, IReadOnlyList<string> Animations, DateTimeOffset Now, string? CurrentScript = null);
 
 /// <summary>
 /// Un pensamiento del avatar en reposo: una petición corta al modelo que contesta solo con JSON
@@ -33,9 +33,28 @@ public static class ThoughtEngine
         - remember: true only if the thought is worth keeping as part of the conversation context (an idea, a plan, a question
           for the user). Most thoughts are not.
         - animation: the name of one animation from the list you are given, or null.
+        - script: usually null. Write a script only when you want to act on your own for a while WITHOUT asking the AI again:
+          reactions to events, or a few messages spaced over time. The script replaces your previous one. Format, one
+          instruction per line, indented under a header line ending with ":":
+
+            now:                          (runs once, right away; use it for a monologue)
+              say "text"                  (comic speech bubble)
+              wait 8s                     (pause; units s or m)
+              emotion playful             (neutral happy playful smug surprised thinking bored sad annoyed angry)
+              ask "Question?" "Option A" "Option B" custom   (buttons; custom lets the user type; {answer} holds the reply)
+            on cursor_near 150 cooldown 30s:     (also: cursor_far, clicked, user_spoke, idle 90s, every 60s)
+              emotion surprised
+              say "Hey!"
+            Other instructions: ask_ai "what to think about" (costs a request, use rarely), remember "text",
+            delay_thoughts 20s (waits longer before your next thought; it can only add time).
+          Keep scripts short (a few rules, at most 12 lines each) and in the user's language. Put the whole script in one JSON
+          string with \n between lines.
 
         Reply with ONLY a JSON object, no explanations and no code fences:
-        {"thought":"...","emotion":"playful","say":null,"urge":0.2,"remember":false,"animation":null}
+        {"thought":"...","emotion":"playful","say":null,"urge":0.2,"remember":false,"animation":null,"script":null}
+
+        Example with a script:
+        {"thought":"They went quiet; I will mutter to myself.","emotion":"bored","say":null,"urge":0.1,"remember":false,"animation":null,"script":"now:\n  say \"Qué silencio...\"\n  wait 8s\n  say \"¿Seguís ahí?\"\non cursor_near 120 cooldown 40s:\n  emotion surprised\n  say \"¡Eh!\""}
         """;
 
     public static string BuildPrompt(ThoughtInput input)
@@ -47,6 +66,7 @@ public static class ThoughtEngine
         if (!string.IsNullOrWhiteSpace(input.Environment)) sb.AppendLine("Desktop: " + input.Environment);
         sb.AppendLine("Local time: " + input.Now.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
         if (input.Animations.Count > 0) sb.AppendLine("Animations you can play: " + string.Join(", ", input.Animations));
+        if (!string.IsNullOrWhiteSpace(input.CurrentScript)) sb.AppendLine("Your current script (a new one replaces it):\n" + input.CurrentScript);
         sb.AppendLine();
         sb.AppendLine(string.IsNullOrWhiteSpace(input.ConversationExcerpt)
             ? "The conversation with the user is empty."
@@ -81,7 +101,11 @@ public static class ThoughtEngine
             if (say is { Length: > 160 }) say = say[..157] + "…";
             var anim = Str(root, "animation")?.Trim();
             if (string.IsNullOrEmpty(anim) || anim.Equals("null", StringComparison.OrdinalIgnoreCase)) anim = null;
-            thought = new Thought(now, text, emotion, say, anim, Bool(root, "remember"), Math.Clamp(Num(root, "urge"), 0, 1));
+            var script = root.TryGetProperty("script", out var sc) && sc.ValueKind == JsonValueKind.Array
+                ? string.Join("\n", sc.EnumerateArray().Select(x => x.ToString()))       // una lista de líneas también vale
+                : Str(root, "script")?.Trim();
+            if (string.IsNullOrEmpty(script) || script.Equals("null", StringComparison.OrdinalIgnoreCase)) script = null;
+            thought = new Thought(now, text, emotion, say, anim, Bool(root, "remember"), Math.Clamp(Num(root, "urge"), 0, 1), script);
             return true;
         }
         catch (JsonException) { return false; }

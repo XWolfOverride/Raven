@@ -20,7 +20,7 @@ const T = {
     activity: "Qué estamos haciendo", actChat: "Charlando", actSerious: "Trabajando en serio", actJoke: "Bromeando",
     gaze: "Su mirada sigue al ratón", thoughts: "Piensa por su cuenta cuando no hacemos nada",
     minSec: "Espera mínima (s)", maxSec: "Espera máxima (s)", thinkNow: "Pensar ahora",
-    paidWarn: "Este conector no es local: cada pensamiento gasta tokens.",
+    paidWarn: "Este conector no es local: cada pensamiento gasta tokens.", script: "Guion (lo escribe ella o tú; vacío = ninguno)",
     custom: "Personalizada", playful: "Juguetona", serious: "Seria", temper: "Genio", talkative: "Habladora", mischief: "Traviesa", kindness: "Amable",
   },
   en: {
@@ -40,7 +40,7 @@ const T = {
     activity: "What we are doing", actChat: "Chatting", actSerious: "Working seriously", actJoke: "Joking around",
     gaze: "Her gaze follows the mouse", thoughts: "Thinks on her own when we do nothing",
     minSec: "Minimum wait (s)", maxSec: "Maximum wait (s)", thinkNow: "Think now",
-    paidWarn: "This connector is not local: every thought spends tokens.",
+    paidWarn: "This connector is not local: every thought spends tokens.", script: "Script (written by her or by you; empty = none)",
     custom: "Custom", playful: "Playful", serious: "Serious", temper: "Temper", talkative: "Talkative", mischief: "Mischievous", kindness: "Kind",
   },
 };
@@ -302,7 +302,7 @@ function fillBehavior(b) {
   for (const t of TRAITS) $("b_" + t).value = b[t];
   $("bNotes").value = b.notes; $("bActivity").value = b.activity; $("bGaze").checked = b.followCursor;
   $("bThoughts").checked = b.thoughts; $("bMin").value = b.minSeconds; $("bMax").value = b.maxSeconds;
-  $("bPaid").hidden = !b.paid; $("bLog").textContent = b.recent.join("\n");
+  $("bScript").value = b.script; $("bPaid").hidden = !b.paid; $("bLog").textContent = b.recent.join("\n");
 }
 $("bPreset").onchange = () => {
   const p = presets.find((x) => x.name === $("bPreset").value);
@@ -312,7 +312,7 @@ function readBehavior() {
   const o = {
     thoughts: $("bThoughts").checked, minSeconds: parseInt($("bMin").value, 10) || 60, maxSeconds: parseInt($("bMax").value, 10) || 180,
     preset: $("bPreset").value === "__custom" ? L.custom : $("bPreset").value,
-    notes: $("bNotes").value, activity: $("bActivity").value, followCursor: $("bGaze").checked, paid: false, recent: [], presets: [],
+    notes: $("bNotes").value, activity: $("bActivity").value, followCursor: $("bGaze").checked, paid: false, recent: [], presets: [], script: $("bScript").value,
   };
   for (const t of TRAITS) o[t] = parseFloat($("b_" + t).value);
   return o;

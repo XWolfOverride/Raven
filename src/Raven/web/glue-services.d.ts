@@ -100,6 +100,7 @@ declare namespace GlueTypes {
     paid: boolean;
     recent: string[];
     presets: GlueTypes.PresetDto[];
+    script: string;
   }
 }
 

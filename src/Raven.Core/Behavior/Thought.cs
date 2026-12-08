@@ -5,7 +5,7 @@ namespace Raven.Behavior;
 /// <c>Urge</c> (0..1): lo que le apetece decirlo; <c>Remember</c>: pasa a formar parte del contexto de la conversación;
 /// <c>Animation</c>: nombre de una animación de la biblioteca (opcional).
 /// </summary>
-public sealed record Thought(DateTimeOffset At, string Text, Emotion Emotion, string? Say, string? Animation, bool Remember, double Urge);
+public sealed record Thought(DateTimeOffset At, string Text, Emotion Emotion, string? Say, string? Animation, bool Remember, double Urge, string? Script = null);
 
 /// <summary>Los últimos pensamientos, para que no se repita y para mostrarlos.</summary>
 public sealed class ThoughtLog

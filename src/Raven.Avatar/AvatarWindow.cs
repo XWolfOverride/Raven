@@ -51,14 +51,26 @@ public sealed unsafe class AvatarWindow : IDisposable
     public bool FollowCursor { get; set; } = true;
 
     private readonly SpeechBubble _bubble = new();
-    private (string Text, int Ttl)? _say;
+
+    /// <summary>Distancia en píxeles del cursor a la cabeza del avatar (se actualiza cada fotograma).</summary>
+    public double CursorDistance { get; private set; } = double.NaN;
+
+    /// <summary>El usuario ha pulsado sobre el avatar.</summary>
+    public event Action? Poked;
+    private (string Text, int Ttl, IReadOnlyList<string>? Buttons)? _say;
     private readonly object _sayLock = new();
 
     /// <summary>El usuario hizo clic en el bocadillo.</summary>
     public event Action? BubbleClicked { add => _bubble.Clicked += value; remove => _bubble.Clicked -= value; }
 
     /// <summary>Muestra un bocadillo de cómic junto al avatar durante <paramref name="ttlMs"/> milisegundos.</summary>
-    public void Say(string text, int ttlMs = 9000) { lock (_sayLock) _say = (text, ttlMs); }
+    public void Say(string text, int ttlMs = 9000) { lock (_sayLock) _say = (text, ttlMs, null); }
+
+    /// <summary>Pregunta con botones en el bocadillo. Al pulsar uno se dispara <see cref="ChoiceMade"/>; si se descarta o caduca, <see cref="ChoiceDismissed"/>.</summary>
+    public void Ask(string text, IReadOnlyList<string> buttons, int ttlMs) { lock (_sayLock) _say = (text, ttlMs, buttons); }
+
+    public event Action<int> ChoiceMade { add => _bubble.Chosen += value; remove => _bubble.Chosen -= value; }
+    public event Action ChoiceDismissed { add => _bubble.Dismissed += value; remove => _bubble.Dismissed -= value; }
 
     /// <summary>true mientras hay un bocadillo en pantalla.</summary>
     public bool BubbleVisible => _bubble.Visible;
@@ -163,10 +175,12 @@ public sealed unsafe class AvatarWindow : IDisposable
     /// <summary>Mirada hacia el cursor: ángulos desde el centro de la cabeza (aprox. 28 % desde arriba de la ventana).</summary>
     private void UpdateGaze()
     {
-        if (!FollowCursor || _hwnd == 0) { _animator.CursorGaze = 0; return; }
+        if (_hwnd == 0) return;
         RECT r; GetWindowRect(_hwnd, &r);
         POINT p; GetCursorPos(&p);
         double cx = (r.left + r.right) / 2.0, cy = r.top + (r.bottom - r.top) * 0.28;
+        CursorDistance = Math.Sqrt((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy));
+        if (!FollowCursor) { _animator.CursorGaze = 0; return; }
         double d = Math.Max(300, _h * 0.9);
         _animator.CursorGaze = 1;
         _animator.SetGaze((float)Math.Atan2(p.x - cx, d), (float)Math.Atan2(p.y - cy, d));
@@ -174,11 +188,11 @@ public sealed unsafe class AvatarWindow : IDisposable
 
     private void ShowPendingBubble()
     {
-        (string Text, int Ttl)? s;
+        (string Text, int Ttl, IReadOnlyList<string>? Buttons)? s;
         lock (_sayLock) { s = _say; _say = null; }
         if (s is not { } v || _hwnd == 0) return;
         RECT r; GetWindowRect(_hwnd, &r);
-        _bubble.Show(v.Text, v.Ttl, r.left + (int)(_w * 0.42), r.top + (int)(_h * 0.16), Math.Max(1, GetDpiForSystem() / 96.0));
+        _bubble.Show(v.Text, v.Ttl, r.left + (int)(_w * 0.42), r.top + (int)(_h * 0.16), Math.Max(1, GetDpiForSystem() / 96.0), v.Buttons);
     }
 
     private nint HandleMessage(nint hwnd, uint msg, nint wParam, nint lParam)
@@ -187,6 +201,9 @@ public sealed unsafe class AvatarWindow : IDisposable
         {
             case WM_NCHITTEST:
                 return HTCAPTION;                                  // arrastrar desde el cuerpo
+            case WM_NCLBUTTONDOWN:
+                Poked?.Invoke();
+                break;                                             // sigue el arrastre normal
             case WM_NCLBUTTONDBLCLK:
                 OpenRequested?.Invoke();
                 return 0;
@@ -226,7 +243,7 @@ public sealed unsafe class AvatarWindow : IDisposable
 
     private const uint WS_POPUP = 0x80000000;
     private const uint WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
-    private const uint WM_CLOSE = 0x10, WM_QUIT = 0x12, WM_NCHITTEST = 0x84, WM_NCACTIVATE = 0x86, WM_NCLBUTTONDBLCLK = 0xA3, WM_NCRBUTTONUP = 0xA5;
+    private const uint WM_CLOSE = 0x10, WM_QUIT = 0x12, WM_NCHITTEST = 0x84, WM_NCACTIVATE = 0x86, WM_NCLBUTTONDOWN = 0xA1, WM_NCLBUTTONDBLCLK = 0xA3, WM_NCRBUTTONUP = 0xA5;
     private const nint HTCAPTION = 2;
 
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int x, y; }

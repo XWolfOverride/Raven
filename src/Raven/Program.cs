@@ -24,6 +24,7 @@ internal static class Program
         host.SpeakingChanged = avatar.Speaking;
         using var brain = new AvatarBrain(app, host, avatar);
         avatar.BubbleClicked = brain.BubbleClicked;
+        brain.Attach(avatar);
         app.Bridge.Register(new RavenService(host, avatar, brain));
 #if DEBUG
         // Tipos TypeScript de glue.services para el editor (solo al depurar, desde la carpeta del proyecto)

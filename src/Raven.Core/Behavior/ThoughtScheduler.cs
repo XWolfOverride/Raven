@@ -33,6 +33,24 @@ public sealed class ThoughtScheduler
     /// <summary>Próximo instante programado (null si desactivado o aún sin programar).</summary>
     public DateTimeOffset? Due => _due;
 
+    /// <summary>Tope de lo que un guion puede alejar el próximo pensamiento.</summary>
+    public TimeSpan MaxPostpone { get; set; } = TimeSpan.FromMinutes(10);
+
+    private TimeSpan _extra;
+
+    /// <summary>
+    /// Alarga la espera hasta el próximo pensamiento. Solo suma: un valor negativo o cero no hace nada y la cadencia
+    /// mínima nunca baja. Si hay un pensamiento en marcha, se aplica al programar el siguiente.
+    /// </summary>
+    public void Postpone(TimeSpan extra, DateTimeOffset now)
+    {
+        if (extra <= TimeSpan.Zero) return;
+        if (_running || _due is null) { _extra += extra; return; }
+        _due = Cap(_due.Value + extra, now);
+    }
+
+    private DateTimeOffset Cap(DateTimeOffset due, DateTimeOffset now) => due > now + MaxPostpone ? now + MaxPostpone : due;
+
     /// <summary>¿Hay que empezar un pensamiento ahora? La primera vez que se pregunta con el avatar activo solo programa.</summary>
     public bool ShouldStart(DateTimeOffset now)
     {
@@ -54,6 +72,7 @@ public sealed class ThoughtScheduler
     {
         var min = Min < TimeSpan.Zero ? TimeSpan.Zero : Min;
         var max = Max < min ? min : Max;
-        _due = now + min + (max - min) * Math.Clamp(_random(), 0, 1);
+        _due = Cap(now + min + (max - min) * Math.Clamp(_random(), 0, 1) + _extra, now);
+        _extra = TimeSpan.Zero;
     }
 }

@@ -60,6 +60,16 @@ internal sealed class ChatHost
                 + (s.Text.Length > 300 ? s.Text[..300] + "…" : s.Text)));
     }
 
+    internal bool Spanish => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es"
+        || System.Globalization.CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "es";
+
+    /// <summary>Una respuesta del usuario dada con un botón del avatar.</summary>
+    internal void AddUserLine(string text)
+    {
+        lock (_ctxLock) _context.Add(SectionRole.User, text);
+        PushState();
+    }
+
     /// <summary>Una frase del avatar (o un pensamiento que quiere conservar) entra en el contexto como sección propia.</summary>
     internal void AddAvatarLine(string text, string topic)
     {
