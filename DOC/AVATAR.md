@@ -15,10 +15,12 @@
   Es provisional hasta `GlueSurfaceWindow` (WolfGlue/DOC/VENTANAS-ACELERADAS.md).
 - **Reserva** (`Placeholder`): un cuervo de formas simples por el mismo camino que un VRM, cuando no hay avatar configurado.
 
+Probado con dos VRM reales (textura, pelo, ojos y parpadeo bien). Los brazos pasan de la T a una pose relajada. Los avatares propios van en `Models/` (ignorada por git).
+
 Elegir avatar: ajustes de Raven → «Avatar» (ruta a un `.vrm`/`.glb`) o variable `RAVEN_VRM`. Botón del pájaro en la cabecera: mostrar/ocultar.
 
 ## Pendiente
 
 - Dibujo con Vulkan (Raw3D) en lugar de CPU; MToon (contorno, sombreado en bandas); *spring bones* (pelo y ropa); JPEG.
 - Mirada y emociones desde el contenido de la respuesta; micrófono y labios sincronizados.
-- Probar con avatares VRM reales (hasta ahora, solo con el cuervo y un GLB de prueba en `AvatarTests`).
+- Rendimiento: ~20-25 fotogramas/s con un VRM de 20 MB (por CPU, en paralelo); el dibujo Vulkan lo resolverá.

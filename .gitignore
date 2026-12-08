@@ -110,3 +110,6 @@ x86/
 /hazme-agent.exe
 /publish/
 src/Raven/wolfglue-debug.*
+
+# Avatares del usuario (no se publican)
+/Models/

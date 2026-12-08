@@ -56,7 +56,8 @@ public sealed unsafe class Rasterizer
             {
                 int n = p.Positions.Length;
                 var pos = new Vector3[n]; var nor = new Vector3[n];
-                for (int i = 0; i < n; i++)
+                var weights = mesh.MorphWeights;
+                Action<int> vertex = i =>
                 {
                     var v = p.Positions[i];
                     if (withMorph)
@@ -81,7 +82,8 @@ public sealed unsafe class Rasterizer
                         pos[i] = Vector3.Transform(v, node.World);
                         nor[i] = Vector3.TransformNormal(p.Normals[i], node.World);
                     }
-                }
+                };
+                if (n > 3000) Parallel.For(0, n, vertex); else for (int i = 0; i < n; i++) vertex(i);
 
                 yield return (pos, nor, p);
             }
@@ -93,18 +95,21 @@ public sealed unsafe class Rasterizer
     {
         Array.Clear(_color);
         Array.Fill(_depth, float.MaxValue);
-        var items = Posed(withMorph: true).ToList();
-        foreach (var pass in new[] { AlphaMode.Opaque, AlphaMode.Mask, AlphaMode.Blend })
-            foreach (var (pos, nor, prim) in items)
-            {
-                var mat = prim.Material >= 0 && prim.Material < _m.Materials.Count ? _m.Materials[prim.Material] : null;
-                if ((mat?.Alpha ?? AlphaMode.Opaque) != pass) continue;
-                DrawPrimitive(pos, nor, prim, mat, pass);
-            }
+        var items = Posed(withMorph: true).Select(i => Project(i.Pos, i.Nor, i.Prim)).ToList();
+        int H = _h * _ss, bands = Math.Max(1, Math.Min(Environment.ProcessorCount, 8));
+        Parallel.For(0, bands, b =>
+        {
+            int y0 = H * b / bands, y1 = H * (b + 1) / bands - 1;
+            foreach (var pass in new[] { AlphaMode.Opaque, AlphaMode.Mask, AlphaMode.Blend })
+                foreach (var p in items)
+                    if ((p.Mat?.Alpha ?? AlphaMode.Opaque) == pass) DrawPrimitive(p, pass, y0, y1);
+        });
         Downsample(dst);
     }
 
-    private void DrawPrimitive(Vector3[] pos, Vector3[] nor, Primitive prim, Material? mat, AlphaMode pass)
+    private sealed record Projected(float[] Sx, float[] Sy, float[] Sz, float[] Iw, Vector3[] Nor, Primitive Prim, Material? Mat);
+
+    private Projected Project(Vector3[] pos, Vector3[] nor, Primitive prim)
     {
         int W = _w * _ss, H = _h * _ss;
         var vp = _view * _proj;
@@ -118,6 +123,14 @@ public sealed unsafe class Rasterizer
             sy[i] = (1 - (c.Y * iw[i] * 0.5f + 0.5f)) * H;
             sz[i] = c.Z * iw[i];
         }
+        var mat = prim.Material >= 0 && prim.Material < _m.Materials.Count ? _m.Materials[prim.Material] : null;
+        return new Projected(sx, sy, sz, iw, nor, prim, mat);
+    }
+
+    private void DrawPrimitive(Projected pr, AlphaMode pass, int bandY0, int bandY1)
+    {
+        int W = _w * _ss;
+        var (sx, sy, sz, iw, nor, prim, mat) = pr;
         var baseC = mat?.BaseColor ?? new Vector4(0.8f, 0.8f, 0.8f, 1f);
         var tex = mat?.Texture;
         bool dbl = mat?.DoubleSided ?? false;
@@ -133,8 +146,8 @@ public sealed unsafe class Rasterizer
             if (back && !dbl) continue;
             int x0 = Math.Max(0, (int)MathF.Floor(MathF.Min(sx[a], MathF.Min(sx[b], sx[c]))));
             int x1 = Math.Min(W - 1, (int)MathF.Ceiling(MathF.Max(sx[a], MathF.Max(sx[b], sx[c]))));
-            int y0 = Math.Max(0, (int)MathF.Floor(MathF.Min(sy[a], MathF.Min(sy[b], sy[c]))));
-            int y1 = Math.Min(H - 1, (int)MathF.Ceiling(MathF.Max(sy[a], MathF.Max(sy[b], sy[c]))));
+            int y0 = Math.Max(bandY0, (int)MathF.Floor(MathF.Min(sy[a], MathF.Min(sy[b], sy[c]))));
+            int y1 = Math.Min(bandY1, (int)MathF.Ceiling(MathF.Max(sy[a], MathF.Max(sy[b], sy[c]))));
             float inv = 1f / area;
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)

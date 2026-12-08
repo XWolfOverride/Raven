@@ -16,7 +16,7 @@ public sealed class Animator
     public Animator(AvatarModel model)
     {
         _m = model;
-        foreach (var i in new[] { "hips", "spine", "chest", "upperChest", "neck", "head" })
+        foreach (var i in new[] { "hips", "spine", "chest", "upperChest", "neck", "head", "leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm" })
             if (_m.Humanoid.TryGetValue(i, out var n)) _rest[n] = _m.Nodes[n].Rotation;
     }
 
@@ -33,6 +33,13 @@ public sealed class Animator
         double talk = Speaking ? 0.5 + 0.5 * Math.Sin(t * 11) * Math.Sin(t * 3.1) : 0;
         Rot("neck", 0.02 * Math.Sin(t * 0.9), 0.05 * Math.Sin(t * 0.45), 0, 0);
         Rot("head", 0.03 * Math.Sin(t * 0.7) + 0.03 * talk, 0.10 * Math.Sin(t * 0.37), 0.02 * Math.Sin(t * 0.55), 0);
+
+        // brazos: de la T a una pose relajada, con un balanceo mínimo
+        double sway = 0.03 * Math.Sin(t * 1.3);
+        Rot("leftUpperArm", 0.05, 0, 1.15 + sway, 0);
+        Rot("rightUpperArm", 0.05, 0, -1.15 - sway, 0);
+        Rot("leftLowerArm", 0, -0.25, 0, 0);
+        Rot("rightLowerArm", 0, 0.25, 0, 0);
 
         // parpadeo
         if (_blinkStart < 0 && t >= _nextBlink) _blinkStart = t;

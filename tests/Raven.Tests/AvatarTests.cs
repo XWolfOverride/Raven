@@ -69,6 +69,9 @@ public sealed unsafe class AvatarTests
         var path = Environment.GetEnvironmentVariable("RAVEN_VRM");
         var model = path is { Length: > 0 } ? GltfLoader.Load(path) : Placeholder.Raven();
         var buf = Render(model, 360, 520);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 10; i++) Render(model, 360, 520, i * 0.1);
+        File.WriteAllText(Path.Combine(dir, "ms.txt"), $"{sw.ElapsedMilliseconds / 10.0} ms/fotograma (incluye crear el rasterizador)");
         File.WriteAllBytes(Path.Combine(dir, "avatar.png"), MakePng(360, 520, Unpremultiply(buf)));
     }
 
