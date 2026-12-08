@@ -390,3 +390,61 @@ public class CompactionRecentTests
         Assert.Equal(SectionState.Active, c.Find(5)!.State);
     }
 }
+
+public class PhaseTests
+{
+    [Fact]
+    public async Task Avisa_de_las_fases_en_orden()
+    {
+        var c = new ConversationContext();
+        c.Add(SectionRole.User, new string('x', 800));
+        var chat = new FakeChat().Say("ok").Say("""{"context":[]}""");
+        var s = new ChatSession(c, chat, "sys", new ChatSessionOptions { InlineCommands = false, CompactionPass = true, CompactionMinTokens = 0 });
+        var phases = new List<string>();
+        s.PhaseChanged += phases.Add;
+        await s.SendAsync("hola", _ => { });
+        Assert.Equal(["answered", "compacting"], phases);
+    }
+}
+
+public class FailureTests
+{
+    private sealed class Boom : IChatClient
+    {
+        public Task<ChatTurn> ChatAsync(IReadOnlyList<ChatMessage> history, ChatRequest request, Action<string> onText,
+            Action<string>? onThinking, CancellationToken ct) => throw new InvalidOperationException("sin red");
+    }
+
+    [Fact]
+    public async Task Si_la_peticion_falla_el_mensaje_no_se_queda_en_el_contexto()
+    {
+        var c = new ConversationContext();
+        c.Add(SectionRole.User, "a"); c.Add(SectionRole.Assistant, "b");
+        var s = new ChatSession(c, new Boom(), "sys");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => s.SendAsync("hola", _ => { }));
+        Assert.Equal(2, c.All.Count);
+        Assert.Equal(4, c.Add(SectionRole.User, "c").Id); // el id 3 no se reutiliza
+    }
+
+    [Fact]
+    public async Task Si_falla_la_pasada_la_respuesta_se_conserva()
+    {
+        var c = new ConversationContext();
+        var chat = new FakeChat().Say("respuesta").Then((_, _, _) => throw new InvalidOperationException("sin red"));
+        var s = new ChatSession(c, chat, "sys", new ChatSessionOptions { InlineCommands = false, CompactionPass = true, CompactionMinTokens = 0 });
+        var r = await s.SendAsync("hola", _ => { });
+        Assert.Equal("respuesta", r.Text);
+        Assert.Equal("sin red", r.Compaction!.Error);
+        Assert.Equal(2, c.Active.Count());
+    }
+
+    [Fact]
+    public void RemoveLast_solo_quita_la_ultima()
+    {
+        var c = new ConversationContext();
+        var a = c.Add(SectionRole.User, "a"); var b = c.Add(SectionRole.User, "b");
+        Assert.False(c.RemoveLast(a.Id));
+        Assert.True(c.RemoveLast(b.Id));
+        Assert.Single(c.All);
+    }
+}

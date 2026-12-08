@@ -24,6 +24,17 @@ public sealed class ConversationContext
 
     public ConversationContext(ContextOptions? options = null) => _options = options ?? new ContextOptions();
 
+    /// <summary>
+    /// Quita la última sección si es <paramref name="id"/> (un mensaje cuya petición falló). El id no se reutiliza.
+    /// No entra en el historial de deshacer: no es una orden de la IA.
+    /// </summary>
+    public bool RemoveLast(int id)
+    {
+        if (_sections.Count == 0 || _sections[^1].Id != id) return false;
+        _sections.RemoveAt(_sections.Count - 1);
+        return true;
+    }
+
     /// <summary>Todas las secciones, en el orden de la conversación (incluidas las sustituidas y retiradas).</summary>
     public IReadOnlyList<Section> All => _sections;
 

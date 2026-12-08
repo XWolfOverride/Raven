@@ -45,6 +45,9 @@ public sealed class ChatSession
 
     public ConversationContext Context { get; }
 
+    /// <summary>Avisa de las fases: <c>answered</c> (la respuesta ya está en el contexto) y <c>compacting</c> (empieza la pasada).</summary>
+    public event Action<string>? PhaseChanged;
+
     public ChatSession(ConversationContext context, IChatClient client, string systemPrompt, ChatSessionOptions? options = null)
     {
         Context = context;
@@ -57,7 +60,21 @@ public sealed class ChatSession
 
     public async Task<SendResult> SendAsync(string userText, Action<string> onText, CancellationToken ct = default)
     {
-        Context.Add(SectionRole.User, userText);
+        var userSection = Context.Add(SectionRole.User, userText);
+        try
+        {
+            return await SendCoreAsync(userSection, onText, ct);
+        }
+        catch
+        {
+            // La petición falló o se canceló: el mensaje no queda en el contexto (la interfaz lo devuelve al cuadro de texto).
+            Context.RemoveLast(userSection.Id);
+            throw;
+        }
+    }
+
+    private async Task<SendResult> SendCoreAsync(Section userSection, Action<string> onText, CancellationToken ct)
+    {
         bool tool = _options.InlineCommands && _options.UseTool;
         bool useBlock = _options.InlineCommands && !_options.UseTool;
         var tools = tool ? new[] { ContextTool.Spec } : [];
@@ -137,9 +154,21 @@ public sealed class ChatSession
         var text = StripHeader(allText.ToString()).Trim();
         if (text.Length > 0) Context.Add(SectionRole.Assistant, text);
 
+        PhaseChanged?.Invoke("answered");
         CompactionResult? compaction = null;
         if (_options.CompactionPass && Context.ActiveTokens >= _options.CompactionMinTokens)
-            compaction = await ContextCompactor.RunAsync(Context, _client, keepRecent: _options.CompactionKeepRecent, ct: ct);
+        {
+            PhaseChanged?.Invoke("compacting");
+            try
+            {
+                compaction = await ContextCompactor.RunAsync(Context, _client, keepRecent: _options.CompactionKeepRecent, ct: ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // La respuesta ya está dada: un fallo de la pasada no la pierde.
+                compaction = new CompactionResult(null, e.Message, 0);
+            }
+        }
         return new SendResult(text, applied, errors, compaction);
     }
 

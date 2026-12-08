@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>raven</AssemblyName>
+    <RootNamespace>Raven.App</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Raven.Ai\Raven.Ai.csproj" />
+    <!-- WolfGlue como proyecto hermano en xwolf-git; pasará a submódulo git (lib/WolfGlue). -->
+    <ProjectReference Include="..\..\..\WolfGlue\src\WolfGlue\WolfGlue.csproj" />
+    <!-- La web va incrustada en el ejecutable -->
+    <EmbeddedResource Include="web\**" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Import Project="..\..\..\WolfGlue\src\WolfGlue\WolfGlue.targets" />
+
+</Project>

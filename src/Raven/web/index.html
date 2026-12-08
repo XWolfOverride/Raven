@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Raven</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">Raven</div>
+    <div id="model" class="chip" title=""></div>
+    <div class="spacer"></div>
+    <div id="meter" class="meter" data-i18n-title="meterTip"></div>
+    <button id="undo" data-i18n-title="undo" disabled>&#8630;</button>
+    <button id="reset" data-i18n-title="newChat">&#10010;</button>
+    <button id="gear" data-i18n-title="settings">&#9881;</button>
+  </header>
+
+  <main id="chat"></main>
+  <div id="status" class="status" hidden></div>
+
+  <footer>
+    <textarea id="input" rows="1" data-i18n-placeholder="placeholder" autofocus></textarea>
+    <button id="send" class="primary" data-i18n="send"></button>
+    <button id="stop" class="danger" data-i18n="stop" hidden></button>
+  </footer>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <dialog id="settings">
+    <form method="dialog" id="settingsForm">
+      <h2 data-i18n="settings"></h2>
+      <label><span data-i18n="connector"></span>
+        <select id="sConnector"></select></label>
+      <label id="rowBase"><span data-i18n="baseUrl"></span>
+        <input id="sBase" placeholder="http://localhost:1234/v1" autocomplete="off"></label>
+      <label><span data-i18n="apiKey"></span>
+        <input id="sKey" type="password" autocomplete="off"></label>
+      <label><span data-i18n="model"></span>
+        <div class="row"><input id="sModel" list="models" autocomplete="off"><button type="button" id="loadModels" data-i18n="load"></button></div>
+        <datalist id="models"></datalist></label>
+      <label><span data-i18n="mode"></span>
+        <select id="sMode">
+          <option value="pass" data-i18n="modePass"></option>
+          <option value="inline" data-i18n="modeInline"></option>
+          <option value="both" data-i18n="modeBoth"></option>
+          <option value="off" data-i18n="modeOff"></option>
+        </select></label>
+      <label><span data-i18n="minTokens"></span>
+        <input id="sMin" type="number" min="0" step="50"></label>
+      <p id="sMsg" class="hint"></p>
+      <menu>
+        <button type="button" id="sCancel" data-i18n="cancel"></button>
+        <button type="submit" id="sSave" class="primary" data-i18n="save"></button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

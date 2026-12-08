@@ -109,3 +109,4 @@ x86/
 /hazme.exe
 /hazme-agent.exe
 /publish/
+src/Raven/wolfglue-debug.*
