@@ -5,8 +5,9 @@
 ## Qué hay
 
 - **Lector** (`GltfLoader`): `.vrm` / `.glb` (glTF binario). Mallas, pieles (huesos), formas morfológicas (también *sparse*),
-  materiales con color base y textura **PNG** (`PngDecoder` propio; JPEG no se decodifica: ese material queda de color liso),
-  humanoide y expresiones de **VRM 0.x y 1.0**. VRM 0.x mira hacia −Z: se gira medio giro en la raíz.
+  materiales con color base y textura **PNG** (`PngDecoder`) o **JPEG** base (`JpegDecoder`, sin progresivo: ese material queda de
+  color liso), humanoide y expresiones de **VRM 0.x y 1.0** (en 1.0 también las `custom`, por su nombre). VRM 0.x mira hacia −Z:
+  se gira medio giro en la raíz. Para obtener un `.vrm` desde un FBX: [`FBX-A-VRM.md`](FBX-A-VRM.md).
 - **Animación** (`Animator`): respiración, balanceo de cabeza, parpadeo (`blink`) y boca (`aa`) mientras la IA escribe.
 - **Dibujo** (`IAvatarRenderer`): BGRA con alfa premultiplicado, cuerpo entero encuadrado, sombreado suave.
   - `VulkanRenderer` (por defecto): llamadas directas a `vulkan-1.dll` (`Vk.cs`), imagen fuera de pantalla con MSAA 4× y
@@ -31,7 +32,7 @@ Elegir avatar: ajustes de Raven → «Avatar» (ruta a un `.vrm`/`.glb`) o varia
 ## Pendiente
 
 - Mover el dibujo Vulkan a Raw3D (`IRawPresenter`) y presentación directa sin lectura en
-  ventanas opacas; MToon (contorno, sombreado en bandas); *spring bones* (pelo y ropa); JPEG.
+  ventanas opacas; MToon (contorno, sombreado en bandas); *spring bones* (pelo y ropa); JPEG progresivo.
 - Mirada y emociones desde el contenido de la respuesta; micrófono y labios sincronizados.
 - Rendimiento: lo que queda por fotograma es la lectura de la imagen a la CPU (la quitaría la presentación directa).
 
