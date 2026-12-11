@@ -116,6 +116,19 @@ public sealed class GltfLoader
                 }
                 if (list.Count > 0) m.Expressions[ex.Name] = list;
             }
+        // Expresiones personalizadas (p. ej. las formas propias de un modelo convertido): por su nombre.
+        if (Get(Get(v, "expressions") ?? default, "custom") is { ValueKind: JsonValueKind.Object } cus)
+            foreach (var ex in cus.EnumerateObject())
+            {
+                var list = new List<MorphBind>();
+                foreach (var bind in Items(Get(ex.Value, "morphTargetBinds")))
+                {
+                    int node = Int(bind, "node");
+                    if (node < 0 || node >= m.Nodes.Count || m.Nodes[node].Mesh < 0) continue;
+                    list.Add(new MorphBind(m.Nodes[node].Mesh, Int(bind, "index", 0), Flt(bind, "weight", 1f)));
+                }
+                if (list.Count > 0 && !m.Expressions.ContainsKey(ex.Name)) m.Expressions[ex.Name] = list;
+            }
     }
 
     private static readonly Dictionary<string, string> Vrm0Names = new(StringComparer.OrdinalIgnoreCase)
@@ -167,7 +180,7 @@ public sealed class GltfLoader
         Texture? result = null;
         var img = Items(Get(_root, "images")).ElementAtOrDefault(src);
         if (img.ValueKind == JsonValueKind.Object && Int(img, "bufferView") is >= 0 and var bv)
-            result = PngDecoder.TryDecode(ViewBytes(bv));   // JPEG: sin textura (solo color base)
+            result = PngDecoder.TryDecode(ViewBytes(bv)) ?? JpegDecoder.TryDecode(ViewBytes(bv));   // otros formatos: sin textura (solo color base)
         return _images[src] = result;
     }
 
