@@ -101,6 +101,7 @@ declare namespace GlueTypes {
     recent: string[];
     presets: GlueTypes.PresetDto[];
     script: string;
+    startHidden: boolean;
   }
 }
 

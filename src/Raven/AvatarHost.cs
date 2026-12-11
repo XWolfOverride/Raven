@@ -22,8 +22,20 @@ internal sealed class AvatarHost : IDisposable
 
     public AvatarStateDto State() => new(_window?.IsOpen == true, Path, _error, OperatingSystem.IsWindows(), _window?.IsOpen == true ? _window.RendererName : "");
 
+    private const string OpenKey = "raven.avatar.open";
+
+    /// <summary>Al arrancar: vuelve a abrir el avatar si estaba abierto la última vez (o si se pide).</summary>
+    public void AutoStart(bool force)
+    {
+        if (force || _store.Get(OpenKey) == "1") Open();
+    }
+
+    /// <summary>Lo trae a la esquina visible de la pantalla.</summary>
+    public void BringToScreen() => _window?.BringToScreen();
+
     public AvatarStateDto SetOpen(bool open)
     {
+        _store.Set(OpenKey, open ? "1" : "0");
         if (open) Open(); else Close();
         return State();
     }
@@ -72,10 +84,11 @@ internal sealed class AvatarHost : IDisposable
         var win = new AvatarWindow(model, openText: es ? "Abrir chat" : "Open chat", closeText: es ? "Ocultar avatar" : "Hide avatar");
         win.OpenRequested += () => _app.Invoke(() =>
         {
-            if (_app.MainWindow is { IsClosed: false } m) { m.Restore(); m.Show(); m.Focus(); }
+            if (ChatWindow.Main is { IsClosed: false } m) { m.Restore(); m.Show(); m.Focus(); }
         });
         win.BubbleClicked += () => BubbleClicked?.Invoke();
         win.Poked += () => Poked?.Invoke();
+        win.HideRequested += () => _store.Set(OpenKey, "0");
         win.ChoiceMade += i => ChoiceMade?.Invoke(i);
         win.ChoiceDismissed += () => ChoiceDismissed?.Invoke();
         win.Closed += () => _app.Invoke(() => _app.Emit("raven.avatar", State()));

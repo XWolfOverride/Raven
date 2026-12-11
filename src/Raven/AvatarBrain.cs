@@ -154,7 +154,7 @@ internal sealed class AvatarBrain : IDisposable, IScriptHost
         Personality.Playful, Personality.Serious, Personality.Temper, Personality.Talkative, Personality.Mischief, Personality.Kindness,
         Personality.Notes, Activity, _store.Get(K + "gaze") != "off", _chat.ConnectorIsPaid,
         [.. _log.Recent(8).Select(t => $"{t.At.LocalDateTime:HH:mm:ss} [{t.Emotion.ToString().ToLowerInvariant()}] {t.Text}{(t.Say is null ? "" : "  — «" + t.Say + "»")}")],
-        [.. Personality.Presets.Select(p => new PresetDto(p.Name, p.Playful, p.Serious, p.Temper, p.Talkative, p.Mischief, p.Kindness))], ScriptText);
+        [.. Personality.Presets.Select(p => new PresetDto(p.Name, p.Playful, p.Serious, p.Temper, p.Talkative, p.Mischief, p.Kindness))], ScriptText, TrayHost.StartHidden(_store));
 
     public void Save(BehaviorDto d)
     {
@@ -168,6 +168,7 @@ internal sealed class AvatarBrain : IDisposable, IScriptHost
         if (string.IsNullOrWhiteSpace(d.Notes)) _store.Remove(K + "notes"); else _store.Set(K + "notes", d.Notes.Trim());
         _store.Set(K + "activity", d.Activity is "serious" or "joking" ? d.Activity : "chatting");
         _store.Set(K + "gaze", d.FollowCursor ? "cursor" : "off");
+        TrayHost.SetStartHidden(_store, d.StartHidden);
         ApplySchedule();
         if (_avatar.Window is { } w) w.FollowCursor = d.FollowCursor;
         // guion escrito a mano (o borrado) desde los ajustes
@@ -178,6 +179,20 @@ internal sealed class AvatarBrain : IDisposable, IScriptHost
             else { _store.Set(K + "script", script); _runner.Load(ScriptParser.Parse(script), DateTimeOffset.Now); }
         }
     }
+
+    /// <summary>Interruptor de emergencia (bandeja): sin pensamientos, guiones ni bocadillos nuevos hasta reanudar.</summary>
+    public bool Paused
+    {
+        get => _paused;
+        set
+        {
+            _paused = value;
+            if (value) { lock (_out) _out.Clear(); _runner.Load(BehaviorScript.Empty, DateTimeOffset.Now); }
+            else _runner.Load(ScriptParser.Parse(ScriptText) with { Now = [] }, DateTimeOffset.Now);
+        }
+    }
+
+    private volatile bool _paused;
 
     public void ThinkNow() => _thinkNow = true;
 
@@ -204,6 +219,7 @@ internal sealed class AvatarBrain : IDisposable, IScriptHost
                 if (w is not { IsOpen: true }) { _pending = null; continue; }
                 w.FollowCursor = _store.Get(K + "gaze") != "off";
                 var p = Personality;
+                if (_paused) { _thinkNow = false; continue; }
                 _mood.Tick(0.5, p);
                 var now = DateTimeOffset.Now;
                 if (now >= _emotionUntil) w.SetEmotion(_mood.Current(p).ToString().ToLowerInvariant());
@@ -304,7 +320,7 @@ internal sealed class AvatarBrain : IDisposable, IScriptHost
 
     private void ShowChat()
     {
-        if (_app.MainWindow is { IsClosed: false } m) { m.Restore(); m.Show(); m.Focus(); }
+        if (ChatWindow.Main is { IsClosed: false } m) { m.Restore(); m.Show(); m.Focus(); }
     }
 
     public void Dispose() => _stop.Cancel();

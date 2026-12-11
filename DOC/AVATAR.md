@@ -34,3 +34,14 @@ Elegir avatar: ajustes de Raven → «Avatar» (ruta a un `.vrm`/`.glb`) o varia
   ventanas opacas; MToon (contorno, sombreado en bandas); *spring bones* (pelo y ropa); JPEG.
 - Mirada y emociones desde el contenido de la respuesta; micrófono y labios sincronizados.
 - Rendimiento: lo que queda por fotograma es la lectura de la imagen a la CPU (la quitaría la presentación directa).
+
+## Bandeja y arranque
+
+- Raven pone un icono en la bandeja del sistema (si el sistema la tiene) con: abrir el chat (clic izquierdo), mostrar el
+  avatar, **traer el avatar a la pantalla**, pausar pensamientos y guiones (interruptor de emergencia) y salir.
+- Con icono, cerrar la ventana de chat solo la oculta; **Salir** del menú termina Raven. Sin bandeja se cierra todo,
+  como antes.
+- Ajuste «Arrancar solo con el avatar»: la ventana de chat no se muestra al iniciar; se abre con doble clic en el
+  avatar o desde la bandeja. El avatar se vuelve a abrir al arrancar si estaba abierto la última vez.
+- El avatar se recoloca solo en la esquina visible si su ventana deja de tocar algún monitor (monitor quitado, cambio
+  de resolución, posición perdida).

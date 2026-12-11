@@ -27,6 +27,8 @@ public sealed unsafe class AvatarWindow : IDisposable
     public event Action? OpenRequested;
     /// <summary>La ventana se cerró (por el menú o por <see cref="Dispose"/>).</summary>
     public event Action? Closed;
+    /// <summary>El usuario eligió «Ocultar avatar» en su menú (distinto de un cierre por salir de la app).</summary>
+    public event Action? HideRequested;
 
     public AvatarWindow(AvatarModel model, int width = 340, int height = 500, string openText = "Open chat", string closeText = "Hide avatar")
     {
@@ -146,6 +148,7 @@ public sealed unsafe class AvatarWindow : IDisposable
                 if (_closing) break;
                 long t0 = clock.ElapsedMilliseconds;
                 UpdateGaze();
+                EnsureOnScreen();
                 ShowPendingBubble();
                 _bubble.Tick();
                 _animator.Update(clock.Elapsed.TotalSeconds);
@@ -186,7 +189,28 @@ public sealed unsafe class AvatarWindow : IDisposable
         _animator.SetGaze((float)Math.Atan2(p.x - cx, d), (float)Math.Atan2(p.y - cy, d));
     }
 
+    private volatile bool _bring;
+    private long _lastCheck;
+
+    /// <summary>Lo devuelve a la esquina visible de la pantalla (por si quedó fuera, p. ej. tras quitar un monitor).</summary>
+    public void BringToScreen() => _bring = true;
+
+    /// <summary>Cada segundo comprueba que la ventana toca algún monitor; si no, o si se pidió, la recoloca.</summary>
+    private void EnsureOnScreen()
+    {
+        long now = Environment.TickCount64;
+        if (!_bring && now - _lastCheck < 1000) return;
+        _lastCheck = now;
+        if (_hwnd == 0) return;
+        RECT r; GetWindowRect(_hwnd, &r);
+        if (!_bring && MonitorFromRect(&r, 0 /* MONITOR_DEFAULTTONULL */) != 0) return;
+        _bring = false;
+        RECT wa; SystemParametersInfoW(0x0030, 0, &wa, 0);
+        SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, wa.right - _w - 24, wa.bottom - _h - 8, 0, 0, 0x0001 | 0x0010 /* NOSIZE | NOACTIVATE */);
+    }
+
     private void ShowPendingBubble()
+
     {
         (string Text, int Ttl, IReadOnlyList<string>? Buttons)? s;
         lock (_sayLock) { s = _say; _say = null; }
@@ -232,7 +256,7 @@ public sealed unsafe class AvatarWindow : IDisposable
         int cmd = TrackPopupMenu(menu, 0x0100 /* TPM_RETURNCMD */, p.x, p.y, 0, hwnd, 0);
         DestroyMenu(menu);
         if (cmd == 1) OpenRequested?.Invoke();
-        else if (cmd == 2) _closing = true;
+        else if (cmd == 2) { HideRequested?.Invoke(); _closing = true; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
@@ -285,6 +309,8 @@ public sealed unsafe class AvatarWindow : IDisposable
     [DllImport("user32.dll")] private static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(POINT* p);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint h, RECT* r);
+    [DllImport("user32.dll")] private static extern nint MonitorFromRect(RECT* r, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint h);
     [DllImport("kernel32.dll")] private static extern nint GetModuleHandleW(nint name);
     [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);

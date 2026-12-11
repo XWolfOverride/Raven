@@ -27,7 +27,7 @@ public sealed record PresetDto(string Name, double Playful, double Serious, doub
 public sealed record BehaviorDto(
     bool Thoughts, int MinSeconds, int MaxSeconds, string Preset,
     double Playful, double Serious, double Temper, double Talkative, double Mischief, double Kindness,
-    string Notes, string Activity, bool FollowCursor, bool Paid, string[] Recent, PresetDto[] Presets, string Script);
+    string Notes, string Activity, bool FollowCursor, bool Paid, string[] Recent, PresetDto[] Presets, string Script, bool StartHidden);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(BehaviorDto))]

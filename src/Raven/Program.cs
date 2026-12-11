@@ -31,7 +31,13 @@ internal static class Program
         if (Directory.Exists("web")) GlueServicesTypeScript.Write("web/glue-services.d.ts");
 #endif
 
-        app.CreateWindow(new GlueWindowOptions { Title = "Raven", Width = 980, Height = 720, MinWidth = 520, MinHeight = 420 }).Show();
+        var main = app.CreateWindow(new GlueWindowOptions { Title = "Raven", Width = 980, Height = 720, MinWidth = 520, MinHeight = 420 });
+        ChatWindow.Main = main;
+        // Con bandeja, cerrar el chat solo lo oculta y se puede arrancar solo con el avatar.
+        bool tray = new TrayHost(app, host, avatar, brain).Install();
+        bool hidden = tray && TrayHost.StartHidden(host.Store);
+        if (!hidden) main.Show();
+        avatar.AutoStart(hidden);
         return app.Run();
     }
 }
