@@ -1,3 +1,5 @@
+// La ventana del avatar solo existe en Windows (se consulta tras comprobar que la hay).
+#pragma warning disable CA1416
 using Como.Settings;
 using WolfGlue;
 using WolfGlue.Native;
